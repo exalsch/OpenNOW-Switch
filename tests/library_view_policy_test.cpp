@@ -176,6 +176,20 @@ void TestFocus()
     Check(FocusAfterRemoval(0, 0) == std::nullopt, "an empty page has no row");
 }
 
+void TestKeptGame()
+{
+    const Ids page({"a", "b", "c", "d"});
+    Check(KeptGame(page, {"c", "a", "b", "d"}, "c", false) == "c", "a game that moved on its page stays");
+    Check(KeptGame(page, {"a", "c", "d", "e"}, "b", false) == "c", "the next row takes the focus");
+    Check(KeptGame(page, {"z", "a", "b", "d"}, "c", false) == "d",
+          "a row that came in above does not move the focus up");
+    Check(KeptGame(page, {"a", "b", "c"}, "d", false) == "c", "the last row gives the previous row");
+    Check(KeptGame(page, {"x", "y", "z"}, "b", false) == "y", "a new page keeps the row");
+    Check(KeptGame({"p"}, page, "p", true) == "d", "a page that is gone gives the row before it");
+    Check(KeptGame(page, page, "unknown", false) == "a", "an unknown game gives the first row");
+    Check(KeptGame({"p"}, {}, "p", false).empty(), "an empty page has no game");
+}
+
 }
 
 int main()
@@ -187,5 +201,6 @@ int main()
     TestViews();
     TestPinning();
     TestFocus();
+    TestKeptGame();
     return failures == 0 ? 0 : 1;
 }

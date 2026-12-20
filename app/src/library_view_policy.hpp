@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -206,6 +207,35 @@ inline std::optional<std::size_t> FocusAfterRemoval(std::size_t old_row, std::si
     if (rows_left_on_page == 0)
         return std::nullopt;
     return std::min(old_row, rows_left_on_page - 1);
+}
+
+// The game that takes the focus after favorites or collections changed: the
+// same game while it is on the page, else the next row that is still there,
+// else the previous one. page_moved means that the old page no longer exists,
+// so the last row of the new page is the previous row. Empty for an empty page.
+inline std::string KeptGame(const std::vector<std::string>& old_page,
+    const std::vector<std::string>& new_page, const std::string& game_id, bool page_moved)
+{
+    const auto shown = [&new_page](const std::string& id) {
+        return std::find(new_page.begin(), new_page.end(), id) != new_page.end();
+    };
+    if (shown(game_id))
+        return game_id;
+
+    const auto old = std::find(old_page.begin(), old_page.end(), game_id);
+    if (!page_moved && old != old_page.end())
+    {
+        const auto next = std::find_if(old + 1, old_page.end(), shown);
+        if (next != old_page.end())
+            return *next;
+        const auto previous = std::find_if(std::make_reverse_iterator(old), old_page.rend(), shown);
+        if (previous != old_page.rend())
+            return *previous;
+    }
+    const std::size_t old_row = page_moved ? new_page.size()
+        : old == old_page.end() ? 0 : static_cast<std::size_t>(old - old_page.begin());
+    const auto row = FocusAfterRemoval(old_row, new_page.size());
+    return row ? new_page[*row] : std::string();
 }
 
 } // namespace opennow::library
