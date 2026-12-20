@@ -208,6 +208,10 @@ missing it prints the command that installs it and exits with code 2. Use
 `-Distribution <name>` when Ubuntu is not the default WSL distribution. `-Quick`
 is a subset and does not replace the full suite.
 
+WSL reads a Windows drive slowly, so the full suite takes about 20 minutes there.
+A clone in the WSL file system is several times faster. Start the same script
+from its `\\wsl.localhost\<distribution>\...` path.
+
 Tests that need only the headers in `app/src` are listed in
 `tests/header_only_tests.txt`. The shell scripts and `-Quick` read that list.
 
