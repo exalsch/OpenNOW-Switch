@@ -64,10 +64,28 @@ function Write-Missing([string[]]$Lines) {
     }
 }
 
-# Runs wsl.exe and returns its output lines. The exit code is in $LASTEXITCODE.
-# wsl.exe prints its own messages as UTF-16, which arrives here with NUL characters.
+# Runs wsl.exe and returns the lines of its stdout. It keeps the exit code in
+# $wslExitCode and all output lines, stderr too, in $wslOutput for a message.
+# wsl.exe prints its own errors to stdout as UTF-16, which arrives here with NUL characters.
 function Read-Wsl([string[]]$Arguments) {
-    & wsl.exe @Arguments 2>$null | ForEach-Object { ($_ -replace "`0", "").Trim() } | Where-Object { $_ }
+    $script:wslOutput = @()
+    $lines = @(& wsl.exe @Arguments 2>&1 | ForEach-Object {
+        $text = ("$_" -replace "`0", "").Trim()
+        if ($text) {
+            $script:wslOutput += $text
+            if ($_ -isnot [System.Management.Automation.ErrorRecord]) {
+                $text
+            }
+        }
+    })
+    $script:wslExitCode = $LASTEXITCODE
+    $lines
+}
+
+# The result of the last failed wsl.exe call, to put below a message.
+function Format-WslFailure {
+    "  wsl.exe exited with code ${script:wslExitCode}:"
+    $script:wslOutput | ForEach-Object { "    $_" }
 }
 
 function Invoke-Suite {
@@ -76,30 +94,41 @@ function Invoke-Suite {
         return
     }
     $installed = @(Read-Wsl "--list", "--quiet")
-    if ($LASTEXITCODE -ne 0 -or $installed.Count -eq 0) {
-        Write-Missing "WSL has no distribution. Install one:", "  wsl --install -d Ubuntu-24.04"
+    if ($wslExitCode -ne 0 -or $installed.Count -eq 0) {
+        Write-Missing (@("WSL has no distribution. Install one:", "  wsl --install -d Ubuntu-24.04") + (Format-WslFailure))
         return
     }
-    $name = $Distribution
-    if (-not $name) {
-        $name = Read-Wsl "--exec", "printenv", "WSL_DISTRO_NAME" | Select-Object -First 1
-        if (-not $name) {
-            Write-Missing "The default WSL distribution does not start. Name one with -Distribution: $($installed -join ', ')"
-            return
-        }
-    } elseif ($installed -notcontains $name) {
-        Write-Missing "WSL has no distribution '$name'. Installed: $($installed -join ', ')"
+    if ($Distribution -and $installed -notcontains $Distribution) {
+        Write-Missing "WSL has no distribution '$Distribution'. Installed: $($installed -join ', ')"
         return
     }
 
-    # A package that was removed or is only known by name is listed too, so the state counts.
-    $states = @(Read-Wsl (@("-d", $name, "--exec", "dpkg-query", "-W", "-f", '${db:Status-Abbrev} ${Package}\n') + $packages))
-    # dpkg-query exits with 1 when it does not know one of the packages.
-    if ($LASTEXITCODE -gt 1) {
-        Write-Missing "dpkg-query does not run in the WSL distribution '$name'. Use Ubuntu 24.04 and name it with -Distribution."
+    # This also starts the distribution. On failure stdout has the error of wsl.exe, not a name.
+    $select = if ($Distribution) { @("-d", $Distribution) } else { @() }
+    $name = @(Read-Wsl ($select + @("--exec", "printenv", "WSL_DISTRO_NAME")))
+    if ($wslExitCode -ne 0 -or $name.Count -ne 1) {
+        $which = if ($Distribution) { "The WSL distribution '$Distribution'" } else { "The default WSL distribution" }
+        Write-Missing (@("$which does not start. Name another one with -Distribution: $($installed -join ', ')") +
+            (Format-WslFailure))
         return
     }
-    $missing = @($packages | Where-Object { $states -notcontains "ii  $_" })
+    $name = $name[0]
+
+    $dpkg = "dpkg-query does not run in the WSL distribution '$name'. Use Ubuntu 24.04 and name it with -Distribution."
+    Read-Wsl "-d", $name, "--exec", "dpkg-query", "--version" | Out-Null
+    if ($wslExitCode -ne 0) {
+        Write-Missing (@($dpkg) + (Format-WslFailure))
+        return
+    }
+    # The installed state only: a package that is on hold is installed too, a package that
+    # was removed or is only known by name is not.
+    $states = @(Read-Wsl (@("-d", $name, "--exec", "dpkg-query", "-W", "-f", '${db:Status-Status} ${Package}\n') + $packages))
+    # dpkg-query exits with 1 when it does not know one of the packages.
+    if ($wslExitCode -ne 0 -and $wslExitCode -ne 1) {
+        Write-Missing (@($dpkg) + (Format-WslFailure))
+        return
+    }
+    $missing = @($packages | Where-Object { $states -notcontains "installed $_" })
     if ($missing.Count -gt 0) {
         Write-Missing "The WSL distribution '$name' lacks packages for the host tests. Install them:",
             "  wsl -d $name -- sudo apt-get update",
@@ -200,9 +229,15 @@ function Invoke-Quick {
 # The functions set this when the tests ran. Until then a requirement is missing.
 # They do not return it, so that the output of the tests can be redirected.
 $exitCode = 2
-if ($Quick) {
-    Invoke-Quick
-} else {
-    Invoke-Suite
+# Every path ends in exit, also an error: a caller in the same session reads only $LASTEXITCODE.
+try {
+    if ($Quick) {
+        Invoke-Quick
+    } else {
+        Invoke-Suite
+    }
+} catch {
+    Write-Error -ErrorRecord $_ -ErrorAction Continue
+    $exitCode = 1
 }
 exit $exitCode
