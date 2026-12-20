@@ -1,0 +1,56 @@
+# Tests that need only a C++20 compiler and the headers in app/src.
+# One "<group> <name>" per line, built from tests/<name>_test.cpp in this order.
+#   streaming  runs in scripts/test-streaming-host.sh (and so in test-host.sh)
+#   host       runs in scripts/test-host.sh only
+# scripts/test-host.ps1 -Quick runs both groups with a native Windows g++.
+
+streaming audio_latency_policy
+streaming audio_playback_timeline
+streaming audio_rtp_utils
+streaming controller_assignment_policy
+streaming controller_delivery_policy
+streaming controller_input_capture
+streaming controller_layout
+streaming decode_queue_policy
+streaming decode_recovery_state
+streaming gpu_configuration_queue
+streaming keyboard_input_policy
+streaming keyboard_shortcut_controls
+streaming keyboard_touch_controls
+streaming network_loop_policy
+streaming network_quality_policy
+streaming sender_report_cache
+streaming startup_timeout_policy
+streaming stream_end_policy
+streaming stream_overlay_policy
+streaming stream_settings_policy
+streaming software_yuv_upload
+streaming touch_mapping
+streaming video_frame_timing
+streaming video_quality_policy
+streaming websocket_write_queue
+
+host app_launch_mode_policy
+host atomic_file_replace
+host auth_policy
+host catalog_paging_policy
+host cloud_launch_state
+host cover_image_worker
+host community_proxy_policy
+host device_identity_policy
+host game_detail_policy
+host game_grid_navigation
+host home_shortcut_policy
+host library_sort
+host library_timetable_policy
+host membership_label
+host membership_tier_policy
+host nro_shortcut_policy
+host remote_candidate_policy
+host server_location_policy
+host session_error_policy
+host settings_tab_equality
+host startup_callback_policy
+host subscription_display
+host ui_refresh_policy
+host ui_text_policy

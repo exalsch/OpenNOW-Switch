@@ -1,0 +1,3 @@
+# bash cannot run these files with CRLF, also when Git for Windows checks them out.
+*.sh text eol=lf
+tests/header_only_tests.txt text eol=lf
