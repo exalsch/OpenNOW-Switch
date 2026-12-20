@@ -60,6 +60,9 @@ void Reset(std::string directory, bool empty)
     calls = {};
     storage = std::move(directory);
     std::filesystem::create_directories(storage);
+    // The directory stays between runs, but each case starts without favorites.
+    for (const char* suffix : {"", ".bak", ".tmp"})
+        std::filesystem::remove_all(storage + "/library_collections.json" + suffix);
     library.clear();
     catalog.clear();
     saved_variant.clear();

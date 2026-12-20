@@ -3,8 +3,11 @@
 #include "cover_image_cache.hpp"
 #include "game_card_view.hpp"
 #include "game_detail_view.hpp"
+#include "library_collections.hpp"
+#include "library_menus.hpp"
 #include "library_tab.hpp"
 #include "library_row_view.hpp"
+#include "library_view_policy.hpp"
 #include "localization.hpp"
 #include "queue_view.hpp"
 #include "settings_tab.hpp"
@@ -137,14 +140,8 @@ void Tap(brls::View* target)
     responder->gestureRecognizerRequest(touch, {}, responder);
     Pump();
 }
-void Search(brls::View* root, const std::string& query)
+void SubmitText(const std::string& query)
 {
-    const std::string id = root->getView("catalog") ? "catalog-search" : "library-search";
-    brls::Application::giveFocus(Required(root, id));
-    Pump();
-    const auto count = brls::Application::getActivitiesStack().size();
-    Key(brls::BUTTON_Y);
-    Check(brls::Application::getActivitiesStack().size() == count + 1, "Y opens actual native SDL IME dialog");
     auto* input = dynamic_cast<brls::Label*>(Required(CurrentRoot(), "brls/dialog/label"));
     auto* count_label = dynamic_cast<brls::Label*>(Required(CurrentRoot(), "brls/dialog/count"));
     if (!input || !count_label) throw std::runtime_error("Native IME text/count label missing");
@@ -162,6 +159,16 @@ void Search(brls::View* root, const std::string& query)
         Check(input->getFullText() == query, "native IME receives SDL text-input query");
     }
     Key(brls::BUTTON_A);
+}
+void Search(brls::View* root, const std::string& query)
+{
+    const std::string id = root->getView("catalog") ? "catalog-search" : "library-search";
+    brls::Application::giveFocus(Required(root, id));
+    Pump();
+    const auto count = brls::Application::getActivitiesStack().size();
+    Key(brls::BUTTON_Y);
+    Check(brls::Application::getActivitiesStack().size() == count + 1, "Y opens actual native SDL IME dialog");
+    SubmitText(query);
     Check(brls::Application::getActivitiesStack().size() == count, "native IME submit returns to production page");
 }
 void CheckChildren(brls::Box* box, const std::string& path)
@@ -568,11 +575,22 @@ void StoreChecks(brls::View* root, bool empty, bool guest)
     Key(brls::BUTTON_B);
     Check(brls::Application::getActivitiesStack().size() == size, "detail B returns to real Store");
 }
+void LibraryViewChecks(brls::View* root);
 void LibraryChecks(brls::View* root, bool guest, bool empty)
 {
     CheckLibraryToolbar(root);
     if (guest || empty)
     {
+        const bool has_views = Required(root, "library-views")->getVisibility() == brls::Visibility::VISIBLE;
+        Check(has_views == !guest && (Required(root, "library-hints")->getVisibility() == brls::Visibility::VISIBLE) == !guest,
+            "only a signed-in Library shows the views and their keys");
+        if (guest)
+        {
+            const auto count = brls::Application::getActivitiesStack().size();
+            Key(brls::BUTTON_BACK); Key(brls::BUTTON_LSB); Key(brls::BUTTON_RSB);
+            Check(brls::Application::getActivitiesStack().size() == count &&
+                !std::filesystem::exists(opennow::library::CollectionsPath()), "the library keys do nothing for a guest");
+        }
         Check(Text(root).find(ui_fixture::Library().empty() ? "Fixture game" : ui_fixture::Library().front().title) == std::string::npos, "guest or empty library has no fabricated games");
         return;
     }
@@ -660,6 +678,335 @@ void LibraryChecks(brls::View* root, bool guest, bool empty)
     Check(ui_fixture::Snapshot().library_requests == before_caption_cycles, "all native toolbar caption states remain local without feed requests");
     CheckLibraryToolbar(root);
     brls::Application::giveFocus(Required(root, "library-row-fixture-1000")); Pump();
+    LibraryViewChecks(root);
+}
+constexpr const char* kFixtureUser = "native-fixture-user";
+opennow::library::UserLibrary Stored(const std::string& user = kFixtureUser)
+{
+    return opennow::library::LoadUserLibrary(opennow::library::CollectionsPath(), user);
+}
+std::string CollectionId(const std::string& name)
+{
+    for (const auto& collection : Stored().collections)
+        if (collection.name == name) return collection.id;
+    return {};
+}
+brls::View* GameRow(brls::View* root, int game) { return root->getView("library-row-fixture-" + std::to_string(game)); }
+bool GameHasFocus(brls::View* root, int game)
+{
+    auto* row = GameRow(root, game);
+    return row && brls::Application::getCurrentFocus() == row;
+}
+void FocusGame(brls::View* root, int game)
+{
+    brls::Application::giveFocus(Required(root, "library-row-fixture-" + std::to_string(game)));
+    Pump();
+}
+std::string LastNotification()
+{
+    const auto notifications = ui_fixture::Snapshot().notifications;
+    return notifications.empty() ? std::string() : notifications.back();
+}
+// The D-pad sends its own button and the navigation button in the same frame.
+void DirectionalPad(brls::ControllerButton button, brls::ControllerButton navigation)
+{
+    brls::Application::onControllerButtonPressed(button, false);
+    brls::Application::onControllerButtonPressed(navigation, false);
+    Pump();
+}
+void PadLeft() { DirectionalPad(brls::BUTTON_LEFT, brls::BUTTON_NAV_LEFT); }
+void PadRight() { DirectionalPad(brls::BUTTON_RIGHT, brls::BUTTON_NAV_RIGHT); }
+void CheckInside(brls::View* view, brls::View* owner, const std::string& name)
+{
+    const auto frame = view->getFrame(), bounds = owner->getFrame();
+    std::printf("RECT %s %.1f %.1f %.1f %.1f\n", name.c_str(), frame.getMinX(), frame.getMinY(), frame.getWidth(), frame.getHeight());
+    Check(frame.getMinX() >= bounds.getMinX() - 0.5f && frame.getMaxX() <= bounds.getMaxX() + 0.5f &&
+        frame.getMinY() >= bounds.getMinY() - 0.5f && frame.getMaxY() <= bounds.getMaxY() + 0.5f, name + " is completely visible");
+}
+brls::View* OpenOptions()
+{
+    Key(brls::BUTTON_LSB);
+    auto* menu = CurrentRoot();
+    Required(menu, "library-options");
+    CheckInside(Required(menu, "library-menu-panel"), menu, "library options panel");
+    CheckVisibleActionRows(menu, "library options");
+    CheckFonts(menu);
+    return menu;
+}
+void ChooseOption(brls::View* menu, const std::string& id)
+{
+    Activate(Required(menu, id));
+    Until([menu] { return CurrentRoot() != menu; }, "library option closes its menu: " + id);
+}
+void AnswerIme(const std::string& name)
+{
+    Until([] { return CurrentRoot()->getView("brls/dialog/count") != nullptr; }, "the native keyboard asks for a collection name");
+    auto* keyboard = CurrentRoot();
+    SubmitText(name);
+    Until([keyboard] { return CurrentRoot() != keyboard; }, "the native keyboard closes");
+}
+void OpenView(brls::View* root, const std::string& view)
+{
+    Activate(Required(root, "library-view-" + view));
+    Check(Stored().view.active == view, "the active library view is stored: " + view);
+}
+void CheckViewColumn(brls::View* root, const std::string& name)
+{
+    auto* strip = Required(root, "library-views");
+    const auto bounds = strip->getFrame();
+    Check(bounds.getWidth() <= 660.5f, name + " view strip stays in the 660-pixel column");
+    const auto list = Required(root, "library-list")->getParent()->getFrame(), hints = Required(root, "library-hints")->getFrame();
+    const auto paging = Required(root, "library-next")->getFrame(), footer = Required(root, "shell-footer")->getFrame();
+    std::printf("RECT %s strip y%.1f list y%.1f h%.1f paging y%.1f hints y%.1f-%.1f footer y%.1f\n", name.c_str(),
+        bounds.getMinY(), list.getMinY(), list.getHeight(), paging.getMinY(), hints.getMinY(), hints.getMaxY(), footer.getMinY());
+    Check(list.getHeight() >= 4 * 72, name + " list still shows four rows");
+    Check(bounds.getMaxY() <= list.getMinY() && list.getMaxY() <= paging.getMinY() + 0.5f &&
+        paging.getMaxY() <= hints.getMinY() + 0.5f && hints.getMaxY() <= footer.getMinY() + 0.5f, name + " column parts do not overlap");
+    CheckInside(Required(root, "library-view-" + Stored().view.active), strip, name + " active chip");
+    float right = 0;
+    Walk(Required(root, "library-hints"), [&](brls::View* view) { right = std::max(right, view->getFrame().getMaxX()); });
+    Check(right <= hints.getMaxX() + 0.5f, name + " key hints fit in one line");
+}
+// Writes the stored data directly and signs in again, so that the tab loads it.
+void SeedLibrary(brls::View* root, const opennow::library::UserLibrary& value)
+{
+    Check(opennow::library::SaveUserLibrary(opennow::library::CollectionsPath(), kFixtureUser, value), "library fixture is stored");
+    auto session = *opennow::AppState::Instance().session();
+    session.user.user_id = kFixtureUser;
+    const int requests = ui_fixture::Snapshot().library_requests;
+    opennow::AppState::Instance().ActivateSession(session);
+    opennow::AppState::Instance().SetLibraryGames(ui_fixture::Library());
+    Key(brls::BUTTON_LB);
+    Key(brls::BUTTON_RB);
+    Until([requests] { return ui_fixture::Snapshot().library_requests > requests; }, "the Library loads again for the new session");
+}
+void LibraryViewChecks(brls::View* root)
+{
+    namespace library = opennow::library;
+    const int requests = ui_fixture::Snapshot().library_requests;
+    Check(Stored().view.sort == "last_added" && Stored().view.store_filter == "all", "sort and store filter are stored by name");
+    for (int sort = 0; sort < 3; ++sort) Activate(Required(root, "library-sort"));
+    Check(Stored().view.sort == "last_played", "Last Played is stored again");
+    Check(Text(Required(root, "library-view-all")).find("21") != std::string::npos, "the All chip counts each game");
+    CheckViewColumn(root, "library/all");
+
+    // Pages with the D-pad.
+    FocusGame(root, 1000);
+    PadLeft();
+    Check(GameHasFocus(root, 1000), "Left on the first page changes nothing");
+    Key(brls::BUTTON_NAV_RIGHT);
+    Check(GameRow(root, 1000) != nullptr, "the stick direction does not change the page");
+    PadRight();
+    Check(GameHasFocus(root, 1015) && !GameRow(root, 1000), "Right shows the next page and focuses its first row");
+    PadRight();
+    Check(GameHasFocus(root, 1015), "Right on the last page changes nothing");
+    Check(ui_fixture::Snapshot().library_requests == requests, "the D-pad never loads the library again");
+
+    // Favorites.
+    FocusGame(root, 1017);
+    Key(brls::BUTTON_RSB);
+    Check(library::IsFavorite(Stored(), "fixture-1017"), "R3 stores a favorite");
+    Check(GameHasFocus(root, 1018) && !GameRow(root, 1017), "a favorite leaves page 2 and the next row takes the focus");
+    PadLeft();
+    Check(GameHasFocus(root, 1017) && GameRow(root, 1017)->getView("library-row-star"), "the favorite is first on page 1 and has a star");
+    Check(Text(Required(root, "library-list")).starts_with(opennow::Tr("Favorites") + "\n"), "pinned favorites have their own header");
+    Check(Text(Required(root, "library-preview-tags")).find(opennow::Tr("Favorite")) != std::string::npos, "the preview shows the favorite tag");
+    Key(brls::BUTTON_RSB);
+    Check(Stored().favorites.empty() && GameHasFocus(root, 1000), "R3 removes the favorite and the next row takes the focus");
+    FocusGame(root, 1002);
+    Key(brls::BUTTON_RSB);
+    Check(GameHasFocus(root, 1002) && GameRow(root, 1002)->getView("library-row-star"), "a row that moves on its page keeps the focus");
+
+    // A failed save changes nothing.
+    const auto blocked = library::CollectionsPath() + ".tmp";
+    std::filesystem::create_directories(blocked + "/blocked");
+    FocusGame(root, 1003);
+    Key(brls::BUTTON_RSB);
+    Check(!GameRow(root, 1003)->getView("library-row-star") && Stored().favorites == std::vector<std::string>{"fixture-1002"} &&
+        LastNotification() == opennow::Tr("Favorites and collections could not be saved. Check the SD card."),
+        "a failed save shows a message and keeps the old state");
+    std::filesystem::remove_all(blocked);
+
+    // The views.
+    Key(brls::BUTTON_BACK);
+    Check(Stored().view.active == "favorites" && GameHasFocus(root, 1002) && !GameRow(root, 1000), "Minus shows Favorites from the first row");
+    Key(brls::BUTTON_RSB);
+    Check(Text(Required(root, "library-empty")).find(opennow::Tr("No favorites yet. Press R3 on a game to add it.")) != std::string::npos &&
+        brls::Application::getCurrentFocus() == Required(root, "library-search"), "empty Favorites explain R3 and the focus stays on a live control");
+    Key(brls::BUTTON_BACK);
+    Check(Stored().view.active == "all" && GameHasFocus(root, 1000), "Minus goes from the last view to All");
+
+    // Collections from the options menu.
+    auto* menu = OpenOptions();
+    Check(!menu->getView("library-option-rename") && !menu->getView("library-option-delete"), "All has no collection to rename or delete");
+    ChooseOption(menu, "library-option-new");
+    AnswerIme("Chill");
+    const auto chill = CollectionId("Chill");
+    Check(!chill.empty() && Stored().view.active == chill, "a new collection becomes the active view");
+    Check(Text(Required(root, "library-empty")).find(
+        opennow::Tr("This collection is empty. Press L3 on a game in another view and choose Collections.")) != std::string::npos,
+        "an empty collection explains L3");
+    Activate(Required(root, "library-view-new"));
+    AnswerIme("chill");
+    Check(Stored().collections.size() == 1 && LastNotification() == opennow::Tr("A collection with this name already exists."),
+        "a duplicate name shows a message and changes nothing");
+
+    // The collection picker.
+    OpenView(root, "all");
+    Check(GameHasFocus(root, 1000), "a chip shows its view from the first row");
+    FocusGame(root, 1004);
+    ChooseOption(OpenOptions(), "library-option-collections");
+    Until([] { return CurrentRoot()->getView("library-picker") != nullptr; }, "Collections opens the picker");
+    auto* picker = CurrentRoot();
+    auto* pick = Required(picker, "library-pick-" + chill);
+    Activate(pick);
+    Check(library::InView(Stored(), chill, "fixture-1004") && CurrentRoot() == picker, "the picker adds the game and stays open");
+    Key(brls::BUTTON_A);
+    Check(!library::InView(Stored(), chill, "fixture-1004"), "the picker removes the game again");
+    Key(brls::BUTTON_A);
+    Activate(Required(picker, "library-pick-new"));
+    AnswerIme("RPG 玩家");
+    const auto rpg = CollectionId("RPG 玩家");
+    Check(library::InView(Stored(), rpg, "fixture-1004") && Stored().view.active == "all", "a collection from the picker takes the game and keeps the view");
+    Check(picker->getView("library-pick-" + rpg) != nullptr, "the picker lists the new collection");
+    CheckInside(Required(picker, "library-menu-panel"), picker, "collection picker panel");
+    CheckVisibleActionRows(picker, "collection picker");
+    CheckFonts(picker);
+    DrainToasts(); Screenshot(capture_path + ".view-picker.ppm");
+    ChooseOption(picker, "library-pick-done");
+    Check(GameHasFocus(root, 1004), "the list keeps the focus on the game after the picker");
+    const auto tags = Text(Required(root, "library-preview-tags"));
+    Check(tags.find("Chill") != std::string::npos && tags.find("RPG 玩家") != std::string::npos, "the preview shows the collections of the game");
+    Check(Text(Required(root, "library-view-" + chill)).find("1") != std::string::npos, "a collection chip counts its games");
+
+    // The detail page changes the same data while it covers the list.
+    Key(brls::BUTTON_A);
+    auto* detail = CurrentRoot();
+    Activate(Required(detail, "detail/favorite"));
+    Key(brls::BUTTON_B);
+    Until([detail] { return CurrentRoot() != detail; }, "the detail page closes");
+    Check(GameHasFocus(root, 1004) && GameRow(root, 1004)->getView("library-row-star"), "the list shows a favorite from the detail page and keeps the focus");
+    CheckViewColumn(root, "library/collections");
+    CheckVisibleActionRows(root, "library with collections");
+    CheckFonts(root);
+    DrainToasts(); Screenshot(capture_path + ".view-collections.ppm");
+    menu = OpenOptions();
+    DrainToasts(); Screenshot(capture_path + ".view-options.ppm");
+    Key(brls::BUTTON_B);
+    Until([menu] { return CurrentRoot() != menu; }, "B closes the library options");
+
+    // Remove, rename and delete.
+    OpenView(root, chill);
+    Check(GameHasFocus(root, 1004), "a collection shows its games");
+    ChooseOption(OpenOptions(), "library-option-remove");
+    Check(!library::InView(Stored(), chill, "fixture-1004") && Required(root, "library-empty") &&
+        brls::Application::getCurrentFocus() == Required(root, "library-search"), "the last game of a collection leaves a live focus");
+    menu = OpenOptions();
+    Check(!menu->getView("library-option-favorite") && !menu->getView("library-option-collections"), "the options without a game have no game actions");
+    ChooseOption(menu, "library-option-rename");
+    AnswerIme("Relax");
+    Check(CollectionId("Relax") == chill && Text(Required(root, "library-view-" + chill)).find("Relax") != std::string::npos, "a collection gets a new name");
+    ChooseOption(OpenOptions(), "library-option-delete");
+    Until([] { return dynamic_cast<brls::Dialog*>(CurrentRoot()) != nullptr; }, "delete asks first");
+    Key(brls::BUTTON_A);
+    Until([] { return dynamic_cast<brls::Dialog*>(CurrentRoot()) == nullptr; }, "the first button closes the question");
+    Check(CollectionId("Relax") == chill, "the first button of the question is Cancel");
+    ChooseOption(OpenOptions(), "library-option-delete");
+    Until([] { return dynamic_cast<brls::Dialog*>(CurrentRoot()) != nullptr; }, "delete asks again");
+    Activate(Required(CurrentRoot(), "brls/dialog/button2"));
+    Until([] { return dynamic_cast<brls::Dialog*>(CurrentRoot()) == nullptr; }, "Delete closes the question");
+    Check(CollectionId("Relax").empty() && Stored().view.active == "all" && !root->getView("library-view-" + chill), "Delete removes the collection and shows All");
+    Check(ui_fixture::Snapshot().library_requests == requests, "views, favorites and collections never load the library again");
+
+    // The only game of the last page.
+    library::UserLibrary value;
+    for (int game = 1000; game < 1016; ++game) value.favorites.push_back("fixture-" + std::to_string(game));
+    value.view.active = "favorites";
+    SeedLibrary(root, value);
+    FocusGame(root, 1000);
+    PadRight();
+    Check(GameHasFocus(root, 1015) && !GameRow(root, 1014), "the last page has one favorite");
+    Key(brls::BUTTON_RSB);
+    Check(GameHasFocus(root, 1014), "the last row takes the focus when the last page goes away");
+
+    // As many collections as possible with long names.
+    value = {};
+    std::string long_name;
+    for (int part = 0; part < 22; ++part) long_name += "玩";
+    for (int index = 10; index < 42; ++index)
+        value.collections.push_back({"c" + std::to_string(index), long_name + std::to_string(index), {"fixture-1000"}});
+    value.view.active = "c40";
+    SeedLibrary(root, value);
+    CheckViewColumn(root, "library/many collections");
+    CheckVisibleActionRows(root, "library with many collections");
+    CheckFonts(root);
+    FocusGame(root, 1000);
+    Walk(Required(root, "library-preview-tags"), [&](brls::View* view) {
+        CheckInside(view, Required(root, "library-preview-tags"), "preview tag");
+    });
+    Activate(Required(root, "library-view-new"));
+    Check(CurrentRoot()->getView("shell-tabs") && LastNotification() == opennow::Tr("You can create at most 32 collections."), "the limit stops the keyboard");
+    CheckInside(Required(root, "library-view-new"), Required(root, "library-views"), "focused last chip");
+    FocusGame(root, 1000);
+    CheckInside(Required(root, "library-view-c40"), Required(root, "library-views"), "active chip after the strip lost the focus");
+    DrainToasts(); Screenshot(capture_path + ".view-many.ppm");
+    menu = OpenOptions();
+    Key(brls::BUTTON_B);
+    Until([menu] { return CurrentRoot() != menu; }, "B closes the options of a long collection");
+
+    // A menu of the previous account changes nothing.
+    menu = OpenOptions();
+    auto other = *opennow::AppState::Instance().session();
+    other.user.user_id = "another-fixture-user";
+    opennow::AppState::Instance().ActivateSession(other);
+    opennow::AppState::Instance().SetLibraryGames(ui_fixture::Library());
+    ChooseOption(menu, "library-option-favorite");
+    Check(Stored().favorites.empty() && Stored(other.user.user_id).favorites.empty(), "a menu changes nothing after an account change");
+    Until([root] { return root->getView("library-view-c40") == nullptr; }, "the Library shows the views of the new account");
+
+    SeedLibrary(root, {});
+    FocusGame(root, 1000);
+}
+void DetailCollectionChecks(opennow::GameDetailView* root)
+{
+    namespace library = opennow::library;
+    auto* favorite = Required(root, "detail/favorite");
+    auto* collections = Required(root, "detail/collections");
+    Check(Text(favorite).find(opennow::Tr("Off")) != std::string::npos && Text(collections).find(opennow::Tr("None")) != std::string::npos,
+        "an owned game starts without favorite and collections");
+    Activate(favorite);
+    Check(library::IsFavorite(Stored(), "fixture-1000") && Text(favorite).find(opennow::Tr("On")) != std::string::npos, "the detail page stores a favorite");
+    Activate(collections);
+    auto* picker = CurrentRoot();
+    Activate(Required(picker, "library-pick-new"));
+    AnswerIme("Chill");
+    ChooseOption(picker, "library-pick-done");
+    Check(library::InView(Stored(), CollectionId("Chill"), "fixture-1000") && Text(collections).find("Chill") != std::string::npos,
+        "the detail page shows the collections of the game");
+    const auto check_rows = [](brls::View* page, const std::string& name) {
+        CheckChildren(dynamic_cast<brls::Box*>(Required(page, "detail/content")), name);
+        CheckChildren(dynamic_cast<brls::Box*>(Required(page, "detail/actions")), name + "/actions");
+        CheckVisibleActionRows(page, name);
+        CheckFonts(page);
+    };
+    check_rows(root, "detail/owned");
+    const auto show = [&](opennow::GameDetailData data, const std::string& name, const std::function<void(brls::View*)>& check) {
+        auto* page = new opennow::GameDetailView(opennow::GfnClient(), std::move(data));
+        brls::Application::pushActivity(new brls::Activity(page)); Pump();
+        check_rows(page, name);
+        check(page);
+        Key(brls::BUTTON_B);
+        Until([page] { return CurrentRoot() != page; }, name + " closes");
+    };
+    auto automatic = opennow::MakeLibraryGameDetail(ui_fixture::Library().front());
+    automatic.title = "Neverness to Everness";
+    show(automatic, "detail/auto-login", [](brls::View* page) {
+        Check(page->getView("detail/nte") && page->getView("detail/collections"), "the auto-login row and the library rows fit together");
+        DrainToasts(); Screenshot(capture_path + ".view-auto-login.ppm");
+    });
+    show(opennow::MakeCatalogGameDetail(ui_fixture::Catalog()[1]), "detail/not-owned", [](brls::View* page) {
+        Check(!page->getView("detail/favorite") && !page->getView("detail/collections"), "a Store game that is not owned has no library rows");
+    });
 }
 void SettingsChecks(brls::View* root, const std::string& capture)
 {
@@ -692,6 +1039,7 @@ void SettingsChecks(brls::View* root, const std::string& capture)
 void DetailChecks(opennow::GameDetailView* root)
 {
     CheckVisibleActionRows(root, "detail/actions");
+    DetailCollectionChecks(root);
     auto* description = dynamic_cast<brls::ScrollingFrame*>(Required(root, "detail/description"));
     Check(description && description->getChildren().front()->getHeight() > description->getHeight(), "actual production description overflows bounded scroll viewport");
     brls::Application::giveFocus(Required(root, "detail/play")); Pump(); Key(brls::BUTTON_NAV_UP);
