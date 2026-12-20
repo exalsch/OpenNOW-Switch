@@ -47,6 +47,8 @@ $ErrorActionPreference = "Stop"
 # The exit codes of programs are checked by hand.
 $PSNativeCommandUseErrorActionPreference = $false
 
+# Only cmdlets and core types below: an application control policy can put
+# PowerShell into the constrained language mode.
 $repo = Split-Path -Parent $PSScriptRoot
 
 # Same list as .github/workflows/host-tests.yml.
@@ -108,7 +110,7 @@ function Invoke-Suite {
     # A working copy from before .gitattributes keeps its CRLF scripts after an update.
     $crlf = @(Get-ChildItem -Path (Join-Path $repo "scripts"), (Join-Path $repo "tests") -File |
         Where-Object { $_.Extension -eq ".sh" -or $_.Name -eq "header_only_tests.txt" } |
-        Where-Object { [IO.File]::ReadAllText($_.FullName).Contains("`r") } |
+        Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match "`r" } |
         ForEach-Object { "$($_.Directory.Name)/$($_.Name)" })
     if ($crlf.Count -gt 0) {
         Write-Missing "These files have CRLF line endings and bash cannot run them. Convert them:",
@@ -135,7 +137,7 @@ function Invoke-Quick {
     }
 
     $names = @()
-    foreach ($line in [IO.File]::ReadAllLines((Join-Path $repo "tests\header_only_tests.txt"))) {
+    foreach ($line in Get-Content -LiteralPath (Join-Path $repo "tests\header_only_tests.txt")) {
         if ($line -match "^\s*(#|$)") {
             continue
         }
@@ -148,21 +150,21 @@ function Invoke-Quick {
         throw "tests/header_only_tests.txt names no tests."
     }
 
-    $out = Join-Path ([IO.Path]::GetTempPath()) ("opennow-tests-" + [Guid]::NewGuid().ToString("N"))
+    $out = Join-Path $env:TEMP "opennow-tests-$(New-Guid)"
     $path = $env:PATH
     New-Item -ItemType Directory -Path $out | Out-Null
     Push-Location -LiteralPath $repo
     try {
         # The tests import the runtime DLLs of this compiler, not those of another one in PATH.
-        $env:PATH = (Split-Path -Parent $compiler.Source) + [IO.Path]::PathSeparator + $path
+        $env:PATH = (Split-Path -Parent $compiler.Source) + ";" + $path
         Write-Host "Building $($names.Count) header-only tests with $($compiler.Source)."
 
         # The tests run one after the other when all compilers are done, because some check timers.
         $builds = @{}
-        $names | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel {
+        $names | ForEach-Object -ThrottleLimit $env:NUMBER_OF_PROCESSORS -Parallel {
             $log = & $using:compiler.Source -std=c++20 -Wall -Wextra -Werror -Iapp/src -pthread `
                 "tests/${_}_test.cpp" -o "$using:out\$_.exe" 2>&1 | Out-String
-            [pscustomobject]@{ Name = $_; ExitCode = $LASTEXITCODE; Log = $log }
+            @{ Name = $_; ExitCode = $LASTEXITCODE; Log = $log }
         } | ForEach-Object { $builds[$_.Name] = $_ }
 
         $failed = @()
