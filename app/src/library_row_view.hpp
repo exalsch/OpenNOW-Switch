@@ -16,6 +16,7 @@ struct LibraryRowDisplay
     std::string membership;
     std::string time;
     std::string image_url;
+    bool favorite = false;
 };
 
 class LibraryRowView final : public brls::Box
