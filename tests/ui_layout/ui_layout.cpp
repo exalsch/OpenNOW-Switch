@@ -992,6 +992,34 @@ void LibraryViewChecks(brls::View* root)
     Check(Stored().favorites.empty() && Stored(other.user.user_id).favorites.empty(), "a menu changes nothing after an account change");
     Until([root] { return root->getView("library-view-c40") == nullptr; }, "the Library shows the views of the new account");
 
+    // The picker and the keyboard of the previous account change nothing.
+    const auto switch_account = [&other] {
+        opennow::AppState::Instance().ActivateSession(other);
+        opennow::AppState::Instance().SetLibraryGames(ui_fixture::Library());
+    };
+    value = {};
+    value.collections.push_back({"c1", "Late", {}});
+    SeedLibrary(root, value);
+    FocusGame(root, 1000);
+    ChooseOption(OpenOptions(), "library-option-collections");
+    Until([] { return CurrentRoot()->getView("library-picker") != nullptr; }, "Collections opens the picker before the account change");
+    picker = CurrentRoot();
+    switch_account();
+    Activate(Required(picker, "library-pick-c1"));
+    Check(!library::InView(Stored(), "c1", "fixture-1000") && Stored(other.user.user_id).collections.empty() &&
+        Stored(other.user.user_id).favorites.empty(), "the picker changes nothing after an account change");
+    ChooseOption(picker, "library-pick-done");
+    SeedLibrary(root, value);
+    FocusGame(root, 1000);
+    ChooseOption(OpenOptions(), "library-option-new");
+    Until([] { return CurrentRoot()->getView("brls/dialog/count") != nullptr; }, "the keyboard opens before the account change");
+    auto* keyboard = CurrentRoot();
+    switch_account();
+    SubmitText("Later");
+    Until([keyboard] { return CurrentRoot() != keyboard; }, "the keyboard of the previous account closes");
+    Check(Stored().collections.size() == 1 && CollectionId("Later").empty() && Stored().view.active == "all" &&
+        Stored(other.user.user_id).collections.empty(), "the keyboard changes nothing after an account change");
+
     SeedLibrary(root, {});
     FocusGame(root, 1000);
 }
