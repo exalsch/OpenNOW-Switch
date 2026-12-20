@@ -26,6 +26,8 @@ std::string storage, saved_variant;
 ui_fixture::SessionMode session_mode = ui_fixture::SessionMode::Ready;
 std::condition_variable start_gate;
 bool start_released = false;
+std::condition_variable library_gate;
+bool library_held = false;
 bool capture_text = false;
 std::vector<ui_fixture::TextDraw> text_draws;
 
@@ -68,6 +70,7 @@ void Reset(std::string directory, bool empty)
     saved_variant.clear();
     session_mode = SessionMode::Ready;
     start_released = false;
+    library_held = false;
     if (empty) return;
     for (int index = 0; index < 21; ++index)
     {
@@ -108,6 +111,9 @@ Calls Snapshot() { std::lock_guard lock(fixture_mutex); return calls; }
 std::vector<opennow::GameInfo> Library() { std::lock_guard lock(fixture_mutex); return library; }
 std::vector<opennow::PublicGame> Catalog() { std::lock_guard lock(fixture_mutex); return catalog; }
 void SetSessionMode(SessionMode mode) { std::lock_guard lock(fixture_mutex); session_mode = mode; start_released = false; }
+void SetLibrary(std::vector<opennow::GameInfo> games) { std::lock_guard lock(fixture_mutex); library = std::move(games); }
+void HoldLibrary() { std::lock_guard lock(fixture_mutex); library_held = true; }
+void ReleaseLibrary() { { std::lock_guard lock(fixture_mutex); library_held = false; } library_gate.notify_all(); }
 void ReleaseStart() { { std::lock_guard lock(fixture_mutex); start_released = true; } start_gate.notify_all(); }
 void ClearLauncherPreference() { std::lock_guard lock(fixture_mutex); saved_variant.clear(); }
 void RecordNotification(const std::string& text) { std::lock_guard lock(fixture_mutex); calls.notifications.push_back(text); }
@@ -164,7 +170,13 @@ void ShutdownCoverImageWorker() {}
 std::string ResolveAvatarUrl(const AuthUser&) { return {}; }
 GfnClient::GfnClient() = default;
 std::vector<GameInfo> GfnClient::FetchLibraryGames(AuthSession&) const
-{ std::lock_guard lock(fixture_mutex); ++calls.library_requests; return library; }
+{
+    std::unique_lock lock(fixture_mutex);
+    ++calls.library_requests;
+    if (!library_gate.wait_for(lock, std::chrono::seconds(8), [] { return !library_held; }))
+        throw std::runtime_error("fixture library response was not released");
+    return library;
+}
 CatalogPage GfnClient::FetchCatalogPage(AuthSession&, const std::string& query, const std::string& cursor) const
 {
     std::lock_guard lock(fixture_mutex);

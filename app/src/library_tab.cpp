@@ -356,8 +356,10 @@ void LibraryTab::onChildFocusGained(brls::View* directChild, brls::View* focused
         RunUiAction("library.return", [this] {
             if (library_session_generation_ != AppState::Instance().session_generation())
                 ShowLibrary();
+            else if (collections_revision_ != library::ChangeRevision())
+                RebuildList(ListFocus::KeepPage); // a game can have left the page
             else
-                RebuildList(ListFocus::KeepPage);
+                RebuildList(); // the waiting rebuild with the mode it was given
         });
     });
 }

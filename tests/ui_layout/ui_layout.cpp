@@ -1020,6 +1020,37 @@ void LibraryViewChecks(brls::View* root)
     Check(Stored().collections.size() == 1 && CollectionId("Later").empty() && Stored().view.active == "all" &&
         Stored(other.user.user_id).collections.empty(), "the keyboard changes nothing after an account change");
 
+    // A refresh that ends while the detail page covers the list follows the
+    // selected game to its new page.
+    SeedLibrary(root, {});
+    FocusGame(root, 1000);
+    PadRight(true);
+    const auto original = ui_fixture::Library();
+    auto refreshed = original;
+    for (auto& game : refreshed)
+        if (game.id == "1017") game.last_played = game.variants.front().last_played_date = "2026-10-03T12:00:00Z";
+    ui_fixture::SetLibrary(refreshed);
+    ui_fixture::HoldLibrary();
+    const int before_refresh = ui_fixture::Snapshot().library_requests;
+    Key(brls::BUTTON_X);
+    Until([before_refresh] { return ui_fixture::Snapshot().library_requests > before_refresh; }, "X on the last page refreshes the library");
+    FocusGame(root, 1017);
+    Key(brls::BUTTON_A);
+    detail = CurrentRoot();
+    Required(detail, "detail/favorite");
+    ui_fixture::ReleaseLibrary();
+    Until([] {
+        for (const auto& game : opennow::AppState::Instance().library_games())
+            if (game.id == "1017") return game.last_played == "2026-10-03T12:00:00Z";
+        return false;
+    }, "the refresh ends while the detail page is open");
+    Check(CurrentRoot() == detail, "the detail page still covers the list");
+    Key(brls::BUTTON_B);
+    Until([detail] { return CurrentRoot() != detail; }, "the detail page closes after the refresh");
+    Pump();
+    Check(GameHasFocus(root, 1017) && GameRow(root, 1000) != nullptr, "the list shows the new page of the selected game after a refresh");
+
+    ui_fixture::SetLibrary(original);
     SeedLibrary(root, {});
     FocusGame(root, 1000);
 }

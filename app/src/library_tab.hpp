@@ -31,7 +31,9 @@ class LibraryTab : public brls::Box
     void onChildFocusGained(brls::View* directChild, brls::View* focusedView) override;
 
   private:
-    // A rebuild that has to wait takes the last one of these that it was given.
+    // A rebuild that has to wait keeps the strongest (last listed) of the modes
+    // it was given. When the list shows again, a change of the favorites or
+    // collections adds KeepPage.
     enum class ListFocus
     {
         FollowGame, // show the page of the selected game

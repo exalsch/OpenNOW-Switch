@@ -42,6 +42,10 @@ enum class SessionMode { Ready, Waiting, BlockStart, Unknown, Patching, Confirma
 void Reset(std::string storage_directory, bool empty);
 Calls Snapshot();
 std::vector<opennow::GameInfo> Library();
+void SetLibrary(std::vector<opennow::GameInfo> games);
+// Holds library responses until ReleaseLibrary.
+void HoldLibrary();
+void ReleaseLibrary();
 std::vector<opennow::PublicGame> Catalog();
 void SetSessionMode(SessionMode mode);
 void ReleaseStart();
