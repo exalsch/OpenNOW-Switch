@@ -169,7 +169,8 @@ void Search(brls::View* root, const std::string& query)
     Key(brls::BUTTON_Y);
     Check(brls::Application::getActivitiesStack().size() == count + 1, "Y opens actual native SDL IME dialog");
     SubmitText(query);
-    Check(brls::Application::getActivitiesStack().size() == count, "native IME submit returns to production page");
+    // The dialog closes after its pop animation, which runs on wall-clock time.
+    Until([count] { return brls::Application::getActivitiesStack().size() == count; }, "native IME submit returns to production page");
 }
 void CheckChildren(brls::Box* box, const std::string& path)
 {
