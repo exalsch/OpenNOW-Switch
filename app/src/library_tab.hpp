@@ -63,6 +63,7 @@ class LibraryTab : public brls::Box
     void LoadMoreOrRefresh();
     void PreviousPage();
     void NextPage();
+    void ChangePageWithDpad(bool forward);
     void ChangePage(size_t page);
     void SelectGame(const std::string& identity);
     void UpdatePreview();
@@ -104,6 +105,7 @@ class LibraryTab : public brls::Box
     bool rebuild_pending_              = false;
     bool return_pending_               = false;
     bool view_save_failed_             = false;
+    bool skip_dpad_navigation_         = false;
     ListFocus pending_focus_mode_      = ListFocus::FollowGame;
     std::shared_ptr<std::atomic_bool> alive_ = std::make_shared<std::atomic_bool>(true);
     std::string search_query_           = "";

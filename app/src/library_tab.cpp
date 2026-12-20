@@ -292,6 +292,13 @@ LibraryTab::LibraryTab()
                 SelectView(library::NextView(library_, library_.view.active));
         });
     }, true, false);
+
+    // Takes the navigation event that the D-pad sends with a page change. The
+    // stick sends only this event, so it still navigates as before.
+    for (const auto button : {brls::BUTTON_NAV_LEFT, brls::BUTTON_NAV_RIGHT})
+        registerAction("", button, [this](brls::View*) {
+            return std::exchange(skip_dpad_navigation_, false);
+        }, true, false);
     WireNavigation();
 }
 
@@ -874,10 +881,10 @@ void LibraryTab::RebuildList(ListFocus focus_mode)
             // BUTTON_LEFT and BUTTON_RIGHT are only the D-pad. The stick sends
             // BUTTON_NAV_LEFT and BUTTON_NAV_RIGHT, so it never changes the page.
             row->registerAction("Previous Page", brls::BUTTON_LEFT, [this](brls::View*) {
-                return RunUiAction("library.previous.dpad", [this] { PreviousPage(); });
+                return RunUiAction("library.previous.dpad", [this] { ChangePageWithDpad(false); });
             }, true, false);
             row->registerAction("Next Page", brls::BUTTON_RIGHT, [this](brls::View*) {
-                return RunUiAction("library.next.dpad", [this] { NextPage(); });
+                return RunUiAction("library.next.dpad", [this] { ChangePageWithDpad(true); });
             }, true, false);
             row->registerAction("Favorite", brls::BUTTON_RSB, [this, identity](brls::View*) {
                 return RunUiAction("library.favorite.hotkey", [this, identity] { ToggleFavorite(identity); });
@@ -933,6 +940,18 @@ void LibraryTab::NextPage()
         ChangePage(page_index_ + 1);
 }
 
+void LibraryTab::ChangePageWithDpad(bool forward)
+{
+    if (forward)
+        NextPage();
+    else
+        PreviousPage();
+    // The D-pad also sends BUTTON_NAV_LEFT or BUTTON_NAV_RIGHT in the same
+    // frame. ChangePage has moved the focus to the More button, so that
+    // navigation would start there and move the focus or shake it.
+    skip_dpad_navigation_ = page_pending_;
+}
+
 void LibraryTab::ChangePage(size_t page)
 {
     page_pending_ = true;
@@ -943,6 +962,7 @@ void LibraryTab::ChangePage(size_t page)
         if (!alive->load())
             return;
         page_pending_ = false;
+        skip_dpad_navigation_ = false;
         if (!AppState::Instance().IsCurrentSession(generation))
             return;
         page_index_ = page;

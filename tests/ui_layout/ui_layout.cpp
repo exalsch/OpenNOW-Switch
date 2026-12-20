@@ -708,15 +708,42 @@ std::string LastNotification()
     const auto notifications = ui_fixture::Snapshot().notifications;
     return notifications.empty() ? std::string() : notifications.back();
 }
-// The D-pad sends its own button and the navigation button in the same frame.
-void DirectionalPad(brls::ControllerButton button, brls::ControllerButton navigation)
+// Presses the buttons in one frame and tells whether Borealis navigated with
+// the last one. Borealis navigates only when no action takes the navigation
+// button, and an action that takes it hides it from the actions of the parents.
+// So a probe action on the root that takes nothing sees each navigation.
+bool Navigates(const std::vector<brls::ControllerButton>& buttons)
 {
-    brls::Application::onControllerButtonPressed(button, false);
-    brls::Application::onControllerButtonPressed(navigation, false);
+    auto* root = CurrentRoot();
+    const auto navigation = buttons.back();
+    for (const auto& action : root->getActions())
+        if (action->getType() == brls::ACTION_GAMEPAD && action->getButton() == navigation)
+            throw std::runtime_error("The navigation probe would replace a production action");
+    bool navigated = false;
+    const auto probe = root->registerAction("", navigation, [&navigated](brls::View*) { navigated = true; return false; }, true);
+    for (const auto button : buttons)
+        brls::Application::onControllerButtonPressed(button, false);
+    root->unregisterAction(probe);
+    return navigated;
+}
+// The D-pad sends its own button and the navigation button in the same frame.
+// After a page change that navigation would start from the More button and move
+// or shake the focus, so a page change must take it and the stick must not.
+void DirectionalPad(brls::ControllerButton button, brls::ControllerButton navigation, bool page_change)
+{
+    Check(Navigates({button, navigation}) != page_change, page_change
+        ? "a D-pad page change takes its navigation event"
+        : "the D-pad navigates when the page stays");
+    Pump();
+    if (!page_change)
+        return;
+    auto* focus = brls::Application::getCurrentFocus();
+    Check(Navigates({navigation}) && brls::Application::getCurrentFocus() == focus,
+        "the stick navigates again after a D-pad page change");
     Pump();
 }
-void PadLeft() { DirectionalPad(brls::BUTTON_LEFT, brls::BUTTON_NAV_LEFT); }
-void PadRight() { DirectionalPad(brls::BUTTON_RIGHT, brls::BUTTON_NAV_RIGHT); }
+void PadLeft(bool page_change) { DirectionalPad(brls::BUTTON_LEFT, brls::BUTTON_NAV_LEFT, page_change); }
+void PadRight(bool page_change) { DirectionalPad(brls::BUTTON_RIGHT, brls::BUTTON_NAV_RIGHT, page_change); }
 void CheckInside(brls::View* view, brls::View* owner, const std::string& name)
 {
     const auto frame = view->getFrame(), bounds = owner->getFrame();
@@ -793,13 +820,13 @@ void LibraryViewChecks(brls::View* root)
 
     // Pages with the D-pad.
     FocusGame(root, 1000);
-    PadLeft();
+    PadLeft(false);
     Check(GameHasFocus(root, 1000), "Left on the first page changes nothing");
     Key(brls::BUTTON_NAV_RIGHT);
     Check(GameRow(root, 1000) != nullptr, "the stick direction does not change the page");
-    PadRight();
+    PadRight(true);
     Check(GameHasFocus(root, 1015) && !GameRow(root, 1000), "Right shows the next page and focuses its first row");
-    PadRight();
+    PadRight(false);
     Check(GameHasFocus(root, 1015), "Right on the last page changes nothing");
     Check(ui_fixture::Snapshot().library_requests == requests, "the D-pad never loads the library again");
 
@@ -808,7 +835,7 @@ void LibraryViewChecks(brls::View* root)
     Key(brls::BUTTON_RSB);
     Check(library::IsFavorite(Stored(), "fixture-1017"), "R3 stores a favorite");
     Check(GameHasFocus(root, 1018) && !GameRow(root, 1017), "a favorite leaves page 2 and the next row takes the focus");
-    PadLeft();
+    PadLeft(true);
     Check(GameHasFocus(root, 1017) && GameRow(root, 1017)->getView("library-row-star"), "the favorite is first on page 1 and has a star");
     Check(Text(Required(root, "library-list")).starts_with(opennow::Tr("Favorites") + "\n"), "pinned favorites have their own header");
     Check(Text(Required(root, "library-preview-tags")).find(opennow::Tr("Favorite")) != std::string::npos, "the preview shows the favorite tag");
@@ -925,7 +952,7 @@ void LibraryViewChecks(brls::View* root)
     value.view.active = "favorites";
     SeedLibrary(root, value);
     FocusGame(root, 1000);
-    PadRight();
+    PadRight(true);
     Check(GameHasFocus(root, 1015) && !GameRow(root, 1014), "the last page has one favorite");
     Key(brls::BUTTON_RSB);
     Check(GameHasFocus(root, 1014), "the last row takes the focus when the last page goes away");
