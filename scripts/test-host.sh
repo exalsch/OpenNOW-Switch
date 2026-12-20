@@ -31,6 +31,7 @@ for name in app_launch_mode_policy atomic_file_replace auth_policy catalog_pagin
 done
 
 run_cpp ice_candidate_pair_policy -Iextern/libpeer/src
+run_cpp icon_resample
 run_cpp localization app/src/localization.cpp
 run_cpp nte_credentials app/src/nte_credentials.cpp
 run_cpp play_history_policy app/src/play_history.cpp -ljansson
