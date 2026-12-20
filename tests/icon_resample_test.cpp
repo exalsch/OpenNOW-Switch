@@ -4,7 +4,6 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <vector>
 
 namespace
@@ -74,8 +73,37 @@ void FineDetailIsAveraged()
         for (int x = y % 2; x < 512; x += 2)
             checkerboard.Set(x, y, {255, 255, 255});
     const auto square = checkerboard.Resample();
+    // The average is 127.5, which rounds up.
     for (const std::uint8_t value : square)
-        assert(std::abs(static_cast<int>(value) - 127) <= 1);
+        assert(value == 128);
+}
+
+// Center-aligned bilinear sampling of 0 | 255 at four pixels gives 0, 63.75,
+// 191.25 and 255. Nearest neighbour and truncation both miss these values.
+void EnlargingInterpolatesAndRounds()
+{
+    constexpr Pixel black {0, 0, 0};
+    constexpr Pixel white {255, 255, 255};
+    constexpr std::array<std::uint8_t, 4> ramp {0, 64, 191, 255};
+    Image columns(2, 2, black);
+    columns.Set(1, 0, white);
+    columns.Set(1, 1, white);
+    Image rows(2, 2, black);
+    rows.Set(0, 1, white);
+    rows.Set(1, 1, white);
+    const auto across = columns.Resample(4);
+    const auto down = rows.Resample(4);
+    assert(across.size() == 4 * 4 * 3 && down.size() == across.size());
+    for (int y = 0; y < 4; ++y)
+    {
+        for (int x = 0; x < 4; ++x)
+        {
+            const std::uint8_t h = ramp[static_cast<std::size_t>(x)];
+            const std::uint8_t v = ramp[static_cast<std::size_t>(y)];
+            assert((At(across, x, y, 4) == Pixel {h, h, h}));
+            assert((At(down, x, y, 4) == Pixel {v, v, v}));
+        }
+    }
 }
 
 void SameSizeIsUnchanged()
@@ -89,6 +117,8 @@ void SameSizeIsUnchanged()
 }
 
 // 300 uses the area average with fractional coverage, 100 the bilinear path.
+// This checks the position of the split and the borders; the exact values
+// between two colours are in EnlargingInterpolatesAndRounds.
 void SplitKeepsBothHalvesWithoutBorder(int size)
 {
     constexpr Pixel left {200, 60, 20};
@@ -147,6 +177,7 @@ int main()
 {
     SolidColourStaysExact();
     FineDetailIsAveraged();
+    EnlargingInterpolatesAndRounds();
     SameSizeIsUnchanged();
     SplitKeepsBothHalvesWithoutBorder(300);
     SplitKeepsBothHalvesWithoutBorder(100);
