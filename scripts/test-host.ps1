@@ -73,23 +73,23 @@ function Read-Wsl([string[]]$Arguments) {
 function Invoke-Suite {
     if (-not (Get-Command wsl.exe -CommandType Application -ErrorAction SilentlyContinue)) {
         Write-Missing "WSL was not found. Install it from an administrator PowerShell:", "  wsl --install -d Ubuntu-24.04"
-        return 2
+        return
     }
     $installed = @(Read-Wsl "--list", "--quiet")
     if ($LASTEXITCODE -ne 0 -or $installed.Count -eq 0) {
         Write-Missing "WSL has no distribution. Install one:", "  wsl --install -d Ubuntu-24.04"
-        return 2
+        return
     }
     $name = $Distribution
     if (-not $name) {
         $name = Read-Wsl "--exec", "printenv", "WSL_DISTRO_NAME" | Select-Object -First 1
         if (-not $name) {
             Write-Missing "The default WSL distribution does not start. Name one with -Distribution: $($installed -join ', ')"
-            return 2
+            return
         }
     } elseif ($installed -notcontains $name) {
         Write-Missing "WSL has no distribution '$name'. Installed: $($installed -join ', ')"
-        return 2
+        return
     }
 
     # A package that was removed or is only known by name is listed too, so the state counts.
@@ -97,14 +97,14 @@ function Invoke-Suite {
     # dpkg-query exits with 1 when it does not know one of the packages.
     if ($LASTEXITCODE -gt 1) {
         Write-Missing "dpkg-query does not run in the WSL distribution '$name'. Use Ubuntu 24.04 and name it with -Distribution."
-        return 2
+        return
     }
     $missing = @($packages | Where-Object { $states -notcontains "ii  $_" })
     if ($missing.Count -gt 0) {
         Write-Missing "The WSL distribution '$name' lacks packages for the host tests. Install them:",
             "  wsl -d $name -- sudo apt-get update",
             "  wsl -d $name -- sudo apt-get install -y --no-install-recommends $($missing -join ' ')"
-        return 2
+        return
     }
 
     # A working copy from before .gitattributes keeps its CRLF scripts after an update.
@@ -115,7 +115,7 @@ function Invoke-Suite {
     if ($crlf.Count -gt 0) {
         Write-Missing "These files have CRLF line endings and bash cannot run them. Convert them:",
             "  wsl -d $name --cd `"$repo`" --exec sed -i 's/\r$//' $($crlf -join ' ')"
-        return 2
+        return
     }
 
     $script = if ($Streaming) { "scripts/test-streaming-host.sh" } else { "scripts/test-host.sh" }
@@ -125,15 +125,15 @@ function Invoke-Suite {
     }
     $command += "bash", $script
     Write-Host "Running $script in the WSL distribution '$name'."
-    & wsl.exe @command | Out-Host
-    return $LASTEXITCODE
+    & wsl.exe @command
+    $script:exitCode = $LASTEXITCODE
 }
 
 function Invoke-Quick {
     $compiler = Get-Command g++ -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $compiler) {
         Write-Missing "g++ was not found in PATH. Install a MinGW-w64 g++ with C++20, or run the suite in WSL without -Quick."
-        return 2
+        return
     }
 
     $names = @()
@@ -175,7 +175,7 @@ function Invoke-Quick {
                 $failed += $name
                 continue
             }
-            & "$out\$name.exe" | Out-Host
+            & "$out\$name.exe"
             if ($LASTEXITCODE -eq 0) {
                 Write-Host "PASS $name"
             } else {
@@ -194,10 +194,15 @@ function Invoke-Quick {
         Write-Host "Failed: $($failed -join ', ')"
     }
     Write-Host "This is a subset of the host suite. Run scripts\test-host.ps1 without -Quick for all host tests."
-    return [int]($failed.Count -gt 0)
+    $script:exitCode = [int]($failed.Count -gt 0)
 }
 
+# The functions set this when the tests ran. Until then a requirement is missing.
+# They do not return it, so that the output of the tests can be redirected.
+$exitCode = 2
 if ($Quick) {
-    exit (Invoke-Quick)
+    Invoke-Quick
+} else {
+    Invoke-Suite
 }
-exit (Invoke-Suite)
+exit $exitCode
