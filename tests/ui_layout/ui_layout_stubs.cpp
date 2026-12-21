@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <filesystem>
 #include <mutex>
 #include <stdexcept>
@@ -173,8 +174,13 @@ std::vector<GameInfo> GfnClient::FetchLibraryGames(AuthSession&) const
 {
     std::unique_lock lock(fixture_mutex);
     ++calls.library_requests;
-    if (!library_gate.wait_for(lock, std::chrono::seconds(8), [] { return !library_held; }))
+    // The limit only stops a test that never releases the response. A loaded
+    // machine renders slowly, so a short limit failed a held refresh by itself.
+    if (!library_gate.wait_for(lock, std::chrono::seconds(60), [] { return !library_held; }))
+    {
+        std::printf("FIXTURE library response was not released within 60 s\n");
         throw std::runtime_error("fixture library response was not released");
+    }
     return library;
 }
 CatalogPage GfnClient::FetchCatalogPage(AuthSession&, const std::string& query, const std::string& cursor) const
