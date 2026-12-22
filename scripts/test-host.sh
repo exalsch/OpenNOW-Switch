@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 python3 tests/ui_font_assets_test.py
+bash tests/find_generator_python_test.sh
 bash scripts/test-streaming-host.sh
 
 out="$(mktemp -d)"
