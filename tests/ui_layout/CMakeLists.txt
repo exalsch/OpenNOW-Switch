@@ -19,6 +19,9 @@ pkg_check_modules(JANSSON REQUIRED IMPORTED_TARGET jansson)
 add_executable(ui_layout ui_layout.cpp ui_layout_stubs.cpp
     "${ROOT}/app/src/library_tab.cpp"
     "${ROOT}/app/src/library_row_view.cpp"
+    "${ROOT}/app/src/library_view_strip.cpp"
+    "${ROOT}/app/src/library_menus.cpp"
+    "${ROOT}/app/src/library_collections.cpp"
     "${ROOT}/app/src/catalog_tab.cpp"
     "${ROOT}/app/src/settings_tab.cpp"
     "${ROOT}/app/src/settings_tab_pages.cpp"

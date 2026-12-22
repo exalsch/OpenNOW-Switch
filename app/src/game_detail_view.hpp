@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gfn_client.hpp"
+#include "library_menus.hpp"
 #include "models.hpp"
 #include "ui_theme.hpp"
 
@@ -49,6 +50,9 @@ class GameDetailView : public brls::Box
     void OpenNteCredentialsMenu();
     void ConfigureNteCredentials();
     void UpdateNteButton();
+    void AddLibraryRows(brls::Box* actions);
+    void UpdateLibraryRows(const library::UserLibrary& value);
+    library::MenuContext MakeMenuContext();
     std::string ActiveUserId() const;
 
     GfnClient client_;
@@ -56,6 +60,8 @@ class GameDetailView : public brls::Box
     ui::ActionRow* play_button_ = nullptr;
     ui::ActionRow* store_button_ = nullptr;
     ui::ActionRow* nte_button_ = nullptr;
+    ui::ActionRow* favorite_button_ = nullptr;
+    ui::ActionRow* collections_button_ = nullptr;
     std::shared_ptr<std::atomic_bool> alive_ =
         std::make_shared<std::atomic_bool>(true);
     size_t selected_variant_index_ = 0;

@@ -19,6 +19,7 @@ inline NVGcolor Text() { return nvgRGB(242, 244, 240); }
 inline NVGcolor Muted() { return nvgRGB(163, 159, 150); }
 inline NVGcolor Rule() { return nvgRGB(42, 45, 51); }
 inline NVGcolor Green() { return nvgRGB(118, 232, 58); }
+inline NVGcolor Star() { return nvgRGB(255, 210, 87); }
 inline NVGcolor Danger() { return nvgRGB(255, 106, 85); }
 
 void InitializeThemeAndFonts();

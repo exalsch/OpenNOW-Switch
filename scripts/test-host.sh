@@ -31,6 +31,8 @@ run_cpp icon_resample
 run_cpp localization app/src/localization.cpp
 run_cpp nte_credentials app/src/nte_credentials.cpp
 run_cpp play_history_policy app/src/play_history.cpp -ljansson
+run_cpp library_collections app/src/library_collections.cpp -ljansson
+run_cpp library_view_policy
 run_cpp stream_settings_persistence app/src/stream_settings.cpp app/src/localization.cpp -ljansson
 run_cpp community_proxy_retirement app/src/stream_settings.cpp app/src/localization.cpp -ljansson
 run_cpp queue_notify_settings app/src/stream_settings.cpp app/src/localization.cpp -ljansson

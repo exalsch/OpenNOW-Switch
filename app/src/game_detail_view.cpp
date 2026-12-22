@@ -4,6 +4,7 @@
 #include "cover_image_cache.hpp"
 #include "game_detail_policy.hpp"
 #include "home_shortcut.hpp"
+#include "library_view_policy.hpp"
 #include "nte_credentials.hpp"
 #include "ui_helpers.hpp"
 #include "localization.hpp"
@@ -251,6 +252,7 @@ GameDetailView::GameDetailView(const GfnClient& client, GameDetailData data)
     store_button_->updateActionHint(brls::BUTTON_A, Tr("Choose game store"));
     UpdateStoreButton();
     actions->addView(store_button_);
+    AddLibraryRows(actions);
 
     auto* shortcut_button = new ui::ActionRow(Tr("Create Switch shortcut"), Tr("HOME screen"),
         [this](brls::View*) {
@@ -271,6 +273,24 @@ GameDetailView::GameDetailView(const GfnClient& client, GameDetailData data)
         nte_button_->setMarginTop(10);
         UpdateNteButton();
         actions->addView(nte_button_);
+    }
+    if (favorite_button_)
+    {
+        // Two more rows fit in the column only when all rows are smaller.
+        const bool compact = nte_button_ != nullptr;
+        const float gap = compact ? 6 : 10;
+        play_button_->setHeight(compact ? 60 : 64);
+        play_button_->setMarginBottom(gap);
+        for (auto* row : {store_button_, favorite_button_, collections_button_, shortcut_button})
+        {
+            row->setHeight(compact ? 48 : 56);
+            row->setMarginBottom(row == shortcut_button ? 0 : gap);
+        }
+        if (compact)
+        {
+            nte_button_->setHeight(48);
+            nte_button_->setMarginTop(gap);
+        }
     }
     left->addView(actions);
     content->addView(left);
@@ -365,6 +385,47 @@ void GameDetailView::UpdateStoreButton()
         ? game_detail::DisplayStore(data_.variants[selected_variant_index_].store)
         : game_detail::DisplayStore(data_.stores);
     store_button_->SetValue(store + (data_.variants.size() > 1 ? " · " + Tr("change") : ""));
+}
+
+library::MenuContext GameDetailView::MakeMenuContext()
+{
+    library::MenuContext context;
+    context.user_id = ActiveUserId();
+    context.session_generation = account_generation_;
+    context.alive = alive_;
+    context.changed = [this](const library::UserLibrary& value) { UpdateLibraryRows(value); };
+    return context;
+}
+
+// Only a game of the library can be a favorite or be in a collection.
+void GameDetailView::AddLibraryRows(brls::Box* actions)
+{
+    if (!data_.owned || data_.game_id.empty() || ActiveUserId().empty())
+        return;
+    favorite_button_ = new ui::ActionRow(Tr("Favorite"), {}, [this](brls::View*) {
+        library::ToggleFavoriteAndSave(MakeMenuContext(), data_.game_id);
+        return true;
+    });
+    favorite_button_->setId("detail/favorite");
+    favorite_button_->updateActionHint(brls::BUTTON_A, Tr("Favorite"));
+    actions->addView(favorite_button_);
+    collections_button_ = new ui::ActionRow(Tr("Collections"), {}, [this](brls::View*) {
+        library::OpenCollectionPicker(MakeMenuContext(), data_.game_id, data_.title);
+        return true;
+    });
+    collections_button_->setId("detail/collections");
+    collections_button_->updateActionHint(brls::BUTTON_A, Tr("Choose"));
+    actions->addView(collections_button_);
+    UpdateLibraryRows(library::LoadUserLibrary(library::CollectionsPath(), ActiveUserId()));
+}
+
+void GameDetailView::UpdateLibraryRows(const library::UserLibrary& value)
+{
+    if (!favorite_button_)
+        return;
+    favorite_button_->SetValue(Tr(library::IsFavorite(value, data_.game_id) ? "On" : "Off"));
+    const std::string names = library::CollectionNames(value, data_.game_id);
+    collections_button_->SetValue(names.empty() ? Tr("None") : names);
 }
 
 void GameDetailView::UpdateNteButton()

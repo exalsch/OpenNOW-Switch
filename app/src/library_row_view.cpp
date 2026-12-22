@@ -63,6 +63,17 @@ LibraryRowView::LibraryRowView(LibraryRowDisplay display, std::function<void()> 
     text->addView(subtitle);
     addView(text);
 
+    if (display.favorite)
+    {
+        auto* star = ui::MakeLabel("\u2605", 20, ui::Star());
+        star->setId("library-row-star");
+        star->setWidth(26);
+        star->setMarginLeft(8);
+        star->setShrink(0);
+        star->setSingleLine(true);
+        addView(star);
+    }
+
     prompt_ = ui::MakeLabel("A  " + Tr("Open"), 14, ui::Green(), ui::FontRole::Medium);
     prompt_->setWidth(std::max(72.0f, ui::TextWidth("A  " + Tr("Open"), 14, ui::FontRole::Medium) + 4));
     prompt_->setMarginLeft(12);

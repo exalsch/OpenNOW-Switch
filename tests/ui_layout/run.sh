@@ -21,6 +21,7 @@ capture_case() {
     rm -f "$output/$name.ppm" "$output/$name.png" "$output/$name.ppm.queue.ppm" "$output/$name.ppm.queue.png" \
         "$output/$name.ppm.failure.ppm" "$output/$name.ppm.failure.png" "$output/$name.ppm.restored.ppm" "$output/$name.ppm.restored.png"
     rm -f "$output/$name.ppm".settings-*.ppm "$output/$name.ppm".settings-*.png
+    rm -f "$output/$name.ppm".view-*.ppm "$output/$name.ppm".view-*.png
     if xvfb-run -n "$display" -s '-screen 0 1920x1080x24' "$binary" "$language" "$account" \
         "$output/$name.ppm" "$width" "$scenario" > "$output/$name.log" 2>&1; then
         printf 'PASS %s\n' "$name"
@@ -33,6 +34,8 @@ capture_case() {
     if [[ -f "$output/$name.ppm.failure.ppm" ]]; then convert "$output/$name.ppm.failure.ppm" "$output/$name.ppm.failure.png"; fi
     if [[ -f "$output/$name.ppm.restored.ppm" ]]; then convert "$output/$name.ppm.restored.ppm" "$output/$name.ppm.restored.png"; fi
     find "$output" -maxdepth 1 -name "$name.ppm.settings-*.ppm" -print0 |
+        while IFS= read -r -d '' path; do convert "$path" "${path%.ppm}.png"; done
+    find "$output" -maxdepth 1 -name "$name.ppm.view-*.ppm" -print0 |
         while IFS= read -r -d '' path; do convert "$path" "${path%.ppm}.png"; done
     find "$output" -maxdepth 1 -name "$name.ppm.*-title-*.ppm" -print0 |
         while IFS= read -r -d '' path; do convert "$path" "${path%.ppm}.png"; done

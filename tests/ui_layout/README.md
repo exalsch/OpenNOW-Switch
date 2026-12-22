@@ -34,7 +34,9 @@ bash tests/ui_layout/run.sh ~/.capy/work/opennow-native-ui/ui_layout \
 The full runner has 104 cases: six screens, all eight supported languages, and
 1280×720/1920×1080 physical resolution, plus guest and empty Library/Store at both
 sizes. Every case must retain 1280×720 logical geometry. Settings has four extra
-category captures; queue has initial-position and restored-snapshot captures.
+category captures; queue has initial-position and restored-snapshot captures;
+library has `view-*` captures of the collections, options, picker and many chips
+and detail has one with the auto-login row.
 
 The executable accepts `language account-name screenshot-path physical-width
 scenario`. Use `guest` for the signed-out fixture. Scenarios are `library`,
@@ -75,6 +77,16 @@ runs `OPENNOW_UI_JOBS=$(nproc)` on each 8-vCPU Blacksmith runner.
   identity, filter/sort/search, bounded fifteen-row local pages with previous
   restoration and no extra fetch, Store order/query/cursor effects, and detail
   activity navigation.
+- Library views on the real per-account collections file: D-pad pages that stop at
+  both ends without a fetch, R3 favorites that keep the page and the focus, Minus
+  through all views, and the L3 options that create, rename and delete collections
+  through the native keyboard. Also duplicate names, the limit of 32 collections,
+  a save that fails, empty views, the last game of the last page, an account
+  change behind an open menu, and no views for a guest. The chip strip, the list,
+  the paging row and the key hints must fit in the 660-pixel column. `Reset`
+  removes the collections file, so each case starts without favorites.
+- Detail favorite and collection rows for an owned game, also together with the
+  auto-login row, and no such rows for a Store game that is not owned.
 - Settings A cycle, X Save, Y Revert and reminder-only dirty/save behavior through
   actual persistence. All categories get geometry/font checks and captures.
   Category construction and help focus must not start implicit region probes.
