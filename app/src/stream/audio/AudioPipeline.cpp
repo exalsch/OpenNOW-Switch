@@ -215,10 +215,17 @@ struct AudioPipeline::Impl {
 
     void refresh_played_samples() {
         std::lock_guard<std::mutex> lock(sender_report_mutex);
-        played_samples.store(std::min(released_samples, submitted_samples.load()),
-                             std::memory_order_relaxed);
-        played_samples_observed_at_us.store(monotonic_us(), std::memory_order_release);
-        playback_timeline.discardBefore(played_samples.load(std::memory_order_relaxed));
+        const uint64_t now_us = monotonic_us();
+        const uint64_t submitted = submitted_samples.load();
+        uint64_t played = std::min(released_samples, submitted);
+        if (output_started)
+            played = opennow::audio::TrackPlayedSamples(
+                played_samples.load(std::memory_order_relaxed),
+                played_samples_observed_at_us.load(std::memory_order_relaxed), now_us,
+                played, playback_timeline.bufferEnd(played, submitted), kSampleRate);
+        played_samples.store(played, std::memory_order_relaxed);
+        played_samples_observed_at_us.store(now_us, std::memory_order_release);
+        playback_timeline.discardBefore(played);
     }
 
     void reclaim_output_buffers() {

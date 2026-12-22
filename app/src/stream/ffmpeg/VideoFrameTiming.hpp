@@ -14,6 +14,10 @@ struct FrameTimingPolicy {
     // Half of a 60 Hz frame. This tolerates scheduling quantization without
     // presenting a full frame ahead of the audio-derived media clock.
     int32_t maximum_early_ticks = 750;
+    // A frame is held only when it is a further 4 ms early. With one shared limit
+    // a frame close to it is held and then dropped each time the media clock or
+    // the display timing moves by a few milliseconds.
+    int32_t hold_hysteresis_ticks = 360;
 };
 
 inline int32_t RtpDelta(uint32_t timestamp, uint32_t target)
@@ -28,7 +32,8 @@ inline FrameDecision DecideFrame(uint32_t front_timestamp,
                                  uint32_t target_timestamp,
                                  const FrameTimingPolicy& policy = {})
 {
-    if (has_previous && RtpDelta(front_timestamp, target_timestamp) > policy.maximum_early_ticks)
+    if (has_previous && RtpDelta(front_timestamp, target_timestamp) >
+                            policy.maximum_early_ticks + policy.hold_hysteresis_ticks)
         return FrameDecision::HoldPrevious;
 
     // If another frame is already due, the front frame missed its display

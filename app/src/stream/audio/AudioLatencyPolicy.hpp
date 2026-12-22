@@ -46,4 +46,20 @@ constexpr std::uint64_t EstimatePlayedSamples(std::uint64_t observed_samples,
     return std::min(observed_samples + elapsed_samples, submitted_samples);
 }
 
+// The device reports progress only when it releases a whole buffer. Between two
+// releases the position continues from the previous observation, bounded by the
+// released samples and the end of the buffer that is being played. Returning to
+// the released samples instead would move the clock back by up to one buffer.
+constexpr std::uint64_t TrackPlayedSamples(std::uint64_t observed_samples,
+                                           std::uint64_t observed_at_us,
+                                           std::uint64_t now_us,
+                                           std::uint64_t released_samples,
+                                           std::uint64_t playing_buffer_end,
+                                           std::uint64_t sample_rate)
+{
+    return std::max(released_samples,
+                    EstimatePlayedSamples(observed_samples, observed_at_us, now_us,
+                                          playing_buffer_end, sample_rate));
+}
+
 } // namespace opennow::audio

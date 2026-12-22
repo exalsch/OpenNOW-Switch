@@ -6,6 +6,7 @@
 #include <cassert>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <deque>
@@ -304,6 +305,46 @@ static void check_stuck_played_counter()
     pipeline.stop();
 }
 
+static void check_playback_clock_between_releases()
+{
+    AudioPipeline pipeline;
+    pipeline.configure(1000, 30);
+    assert(pipeline.start());
+    submit_epoch(pipeline, 1);
+    await([] { return starts == 1; });
+    pipeline.set_sender_report(1, 1000000, 0);
+
+    // The device plays the first 10 ms buffer but has not released it yet. Wait
+    // until the worker has looked for released buffers after that time.
+    std::this_thread::sleep_for(std::chrono::milliseconds(12));
+    const auto queries = [] {
+        std::lock_guard lock(mutex);
+        return reclaim_queries;
+    };
+    const int before = queries();
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (queries() < before + 2) {
+        assert(std::chrono::steady_clock::now() < deadline);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    // Each further look that finds no released buffer must keep the clock where
+    // it is. It must not return to the start of the buffer.
+    int64_t earliest = INT64_MAX;
+    while (queries() < before + 6) {
+        assert(std::chrono::steady_clock::now() < deadline);
+        earliest = std::min(earliest, pipeline.playback_ntp_us());
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    std::printf("Playback clock between releases: earliest=%lld\n",
+                static_cast<long long>(earliest));
+    std::fflush(stdout);
+    assert(earliest >= 1010000);
+    // The observed position stays within the buffer that is being played.
+    assert(pipeline.debug_info().find("RED/recovered/reset: 480/960 ") != std::string::npos);
+    pipeline.stop();
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1) {
@@ -313,6 +354,8 @@ int main(int argc, char** argv)
             check_red_recovery();
         else if (std::string(argv[1]) == "stuck_counter")
             check_stuck_played_counter();
+        else if (std::string(argv[1]) == "clock")
+            check_playback_clock_between_releases();
         else {
             assert(std::string(argv[1]) == "ssrc");
             check_ssrc_timeline();
