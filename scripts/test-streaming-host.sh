@@ -31,13 +31,8 @@ run_c() {
     printf 'PASS %s\n' "$name"
 }
 
-for name in audio_latency_policy audio_playback_timeline audio_rtp_utils controller_assignment_policy \
-    controller_delivery_policy controller_input_capture controller_layout decode_queue_policy decode_recovery_state \
-    gpu_configuration_queue \
-    keyboard_input_policy keyboard_shortcut_controls keyboard_touch_controls network_loop_policy \
-    network_quality_policy sender_report_cache startup_timeout_policy stream_end_policy stream_overlay_policy \
-    stream_settings_policy software_yuv_upload touch_mapping video_frame_timing \
-    video_quality_policy websocket_write_queue; do
+names="$(bash scripts/list-header-only-tests.sh streaming)"
+for name in $names; do
     run_cpp "$name"
 done
 

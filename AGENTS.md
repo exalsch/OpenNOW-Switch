@@ -106,6 +106,16 @@ retain bounded queues and must not weaken the existing resynchronization paths.
 
 - Run the narrowest relevant host test first. A header-only test can be compiled
   with `g++ -std=c++20 -Wall -Wextra -Werror -Iapp/src tests/<name>.cpp`.
+- Add a new header-only test to `tests/header_only_tests.txt`, not to a shell
+  script. `scripts/test-host.sh`, `scripts/test-streaming-host.sh` and the quick
+  mode on Windows read that list.
+- On Windows, run the host suite from PowerShell 7 with
+  `./scripts/test-host.ps1` (it uses WSL; `-Streaming` and `-Sanitizers <list>`
+  select the same options as on Linux). `-Quick` runs only the header-only tests
+  with a native `g++`. Do not report a green quick run as a green host suite.
+  After a change to `scripts/test-host.ps1`, run
+  `./tests/run_windows_host_script_test.ps1`; it plays the states of WSL with a
+  stand-in `wsl.exe` built by the native `g++`.
 - When a test exercises a `.cpp` implementation, compile that implementation
   into the same host test and link its host dependency, such as Jansson.
 - `tests/ice_candidate_pair_policy_test.cpp` and `tests/rtcp_nack_test.c` use

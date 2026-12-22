@@ -191,8 +191,29 @@ Run all host tests, including catalog, settings, persistence, and UI policies,
 with `bash scripts/test-host.sh`. On Ubuntu 24.04, install the dependencies with:
 
 ```bash
-sudo apt-get install g++ libjansson-dev libcurl4-openssl-dev libsrtp2-dev libusrsctp-dev libavcodec-dev libavutil-dev libmbedtls-dev python3 openssl cmake
+sudo apt-get install g++ libjansson-dev libcurl4-openssl-dev libsrtp2-dev libusrsctp-dev libavcodec-dev libavutil-dev libmbedtls-dev libegl-dev libgl1-mesa-dri ffmpeg python3 openssl cmake pkg-config
 ```
+
+On Windows, run the same suite from PowerShell 7 through WSL with Ubuntu 24.04:
+
+```powershell
+.\scripts\test-host.ps1                                # all host tests
+.\scripts\test-host.ps1 -Streaming                     # streaming, input and network tests
+.\scripts\test-host.ps1 -Sanitizers address,undefined  # memory and undefined-behavior checks
+.\scripts\test-host.ps1 -Quick                         # header-only tests with a native g++, no WSL
+```
+
+The script runs on the working copy and installs nothing. When a requirement is
+missing it prints the command that installs it and exits with code 2. Use
+`-Distribution <name>` when Ubuntu is not the default WSL distribution. `-Quick`
+is a subset and does not replace the full suite.
+
+WSL reads a Windows drive slowly, so the full suite takes about 20 minutes there.
+A clone in the WSL file system is about three times faster. Start the same script
+from its `\\wsl.localhost\<distribution>\...` path.
+
+Tests that need only the headers in `app/src` are listed in
+`tests/header_only_tests.txt`. The shell scripts and `-Quick` read that list.
 
 Run memory and undefined-behavior checks with
 `OPENNOW_SANITIZERS=address,undefined bash scripts/test-host.sh`.

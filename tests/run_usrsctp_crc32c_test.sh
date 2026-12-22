@@ -6,7 +6,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 cp -R "$root/extern/libpeer/third_party/usrsctp" "$work/usrsctp"
-sed -i '/^#define __SWITCH__ 1$/d' "$work/usrsctp/usrsctplib/user_malloc.h" \
+# The line ends with CR when Git for Windows checked the file out.
+sed -i '/^#define __SWITCH__ 1\r*$/d' "$work/usrsctp/usrsctplib/user_malloc.h" \
   "$work/usrsctp/usrsctplib/user_socketvar.h"
 
 flags=(-g -fno-omit-frame-pointer)
