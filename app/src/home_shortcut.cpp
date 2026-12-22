@@ -3,6 +3,7 @@
 #include "app_version.hpp"
 #include "atomic_file_replace.hpp"
 #include "cover_image_cache.hpp"
+#include "icon_resample.hpp"
 #include "nro_shortcut_policy.hpp"
 
 #include <borealis/extern/nanovg/stb_image.h>
@@ -150,28 +151,14 @@ std::vector<std::uint8_t> MakeSquareJpeg(const std::string& encoded)
     }
 
     constexpr int kOutputSize = 256;
-    const int crop_size = std::min(width, height);
-    const int crop_x = (width - crop_size) / 2;
-    const int crop_y = (height - crop_size) / 2;
-    std::vector<std::uint8_t> square(kOutputSize * kOutputSize * 3);
-    for (int y = 0; y < kOutputSize; ++y)
-    {
-        const int source_y = crop_y +
-            std::min(crop_size - 1, y * crop_size / kOutputSize);
-        for (int x = 0; x < kOutputSize; ++x)
-        {
-            const int source_x = crop_x +
-                std::min(crop_size - 1, x * crop_size / kOutputSize);
-            const size_t source =
-                (static_cast<size_t>(source_y) * width + source_x) * 3;
-            const size_t destination =
-                (static_cast<size_t>(y) * kOutputSize + x) * 3;
-            std::copy_n(decoded + source, 3, square.begin() + destination);
-        }
-    }
+    const std::vector<std::uint8_t> square =
+        ResampleCenterSquare(decoded, width, height, kOutputSize);
     stbi_image_free(decoded);
+    if (square.empty())
+        return {};
 
-    for (int quality : {92, 86, 78, 68})
+    // Above quality 90 the encoder keeps full colour resolution (4:4:4).
+    for (int quality : {95, 92, 86, 78, 68})
     {
         std::vector<std::uint8_t> jpeg;
         if (stbi_write_jpg_to_func(
