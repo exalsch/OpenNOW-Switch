@@ -124,6 +124,13 @@ From a configured devkitPro MSYS2 shell:
 bash scripts/build-switch-msys2.sh
 ```
 
+A fresh build runs the Mbed TLS file generators, which need a Python 3 with
+`jinja2` and `jsonschema`. The build script uses the first Python that has both
+modules: `OPENNOW_PYTHON` if it is set, otherwise `python3`, `python` or the
+Windows `py -3` launcher. The devkitPro MSYS2 Python cannot install
+`jsonschema` with pip because it has no `ssl` module, so on Windows install
+both modules into a Windows Python (`py -3 -m pip install jinja2 jsonschema`).
+
 The unified build produces:
 
 ```text
