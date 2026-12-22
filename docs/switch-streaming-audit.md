@@ -59,6 +59,19 @@ original position; later submitted audio includes the skipped media time.
 The same reproduction reports zero error. Timeline tests also cover SSRC
 changes and restart, without claiming measured end-to-end A/V sync on Switch.
 
+The device reports played audio only when it releases a 10 ms buffer. The clock
+used to return to the last released sample on every check for released buffers,
+so it moved back by up to 10 ms between releases. The frame decision allows a
+frame about 8 ms early, so the video queue held one frame and dropped the next.
+The position now continues between releases and stays between the released samples
+and the end of the buffer being played. A frame is held only when it is a
+further 4 ms early. In a host simulation with the real pipeline and frame queue
+(60 fps, 2 ms network jitter, 40 ms audio buffer, eight display phases) six
+phases repeated frames before the change and none after it. The `clock` scenario
+of `audio_pipeline_test.cpp` and `video_frame_timing_test.cpp` check both rules.
+Clock behavior on Switch hardware is not measured. An `audio_buffer_ms` of 60 or
+more can still exceed the three-frame video queue and stall the picture.
+
 ## Signaling and bounded startup
 
 WebSocket reassembly now waits for the final fragment, permits interleaved

@@ -14,6 +14,11 @@ int main()
     assert(timeline.position(959)->timestamp == 9959);
     assert(timeline.position(960)->timestamp == 11880);
     assert(timeline.position(1440)->timestamp == 12360);
+    assert(timeline.bufferEnd(0, 1440) == 480);
+    assert(timeline.bufferEnd(479, 1440) == 480);
+    assert(timeline.bufferEnd(480, 1440) == 960);
+    assert(timeline.bufferEnd(960, 1440) == 1440);
+    assert(timeline.bufferEnd(1440, 1440) == 1440);
     timeline.discardBefore(959);
     assert(!timeline.full());
     assert(!timeline.position(479));
@@ -26,5 +31,6 @@ int main()
     assert(!timeline.full());
     assert(timeline.position(1920)->timestamp == 224);
     timeline.clear();
+    assert(timeline.bufferEnd(0, 0) == 0);
     assert(!timeline.position(1920));
 }

@@ -33,6 +33,15 @@ public:
         count_ -= discard;
     }
 
+    // End of the submitted buffer that contains the sample. The last buffer ends
+    // at the total number of submitted samples.
+    uint64_t bufferEnd(uint64_t sample, uint64_t submitted_samples) const {
+        for (size_t i = 0; i < count_; ++i)
+            if (segments_[i].sample > sample)
+                return segments_[i].sample;
+        return submitted_samples;
+    }
+
     std::optional<PlaybackPosition> position(uint64_t sample) const {
         if (count_ == 0 || sample < segments_[0].sample)
             return std::nullopt;
