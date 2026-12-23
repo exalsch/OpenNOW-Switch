@@ -53,11 +53,19 @@ void AVFrameQueue::push(const AVFrame* item) {
 AVFrame* AVFrameQueue::pop(bool& reused, uint64_t& generation, int64_t target_pts) {
     std::lock_guard<std::mutex> lock(m_mutex);
 
+    size_t unclockedDrops = 0;
+    if (target_pts == AV_NOPTS_VALUE)
+        unclockedDrops = unclockedBacklog.FramesToDrop(queue.size());
+    else
+        unclockedBacklog.Reset();
+
     while (!queue.empty()) {
         auto decision = opennow::video::FrameDecision::Present;
         if (target_pts == AV_NOPTS_VALUE) {
-            if (queue.size() > 1)
+            if (unclockedDrops > 0) {
+                --unclockedDrops;
                 decision = opennow::video::FrameDecision::DropSuperseded;
+            }
         } else if (queue.front()->pts != AV_NOPTS_VALUE) {
             const bool has_next = queue.size() > 1 && queue[1]->pts != AV_NOPTS_VALUE;
             decision = opennow::video::DecideFrame(
@@ -152,5 +160,6 @@ void AVFrameQueue::cleanup() {
     framesCopiedStat = 0;
     nextGeneration = 0;
     bufferGeneration = 0;
+    unclockedBacklog.Reset();
     bufferFrame = nullptr;
 }

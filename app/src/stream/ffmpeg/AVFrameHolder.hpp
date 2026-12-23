@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Singleton.hpp"
+#include "VideoFrameTiming.hpp"
 #include <mutex>
 #include <functional>
 #include <deque>
@@ -44,6 +45,7 @@ private:
     uint64_t nextGeneration = 0;
     uint64_t bufferGeneration = 0;
     std::deque<uint64_t> generations;
+    opennow::video::UnclockedFrameBacklog unclockedBacklog;
 };
 
 class AVFrameHolder : public Singleton<AVFrameHolder> {

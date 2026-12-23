@@ -28,6 +28,49 @@ int main()
                FrameDecision::Present);
     }
 
+    // Without a media clock one frame may wait, older ones are dropped.
+    {
+        UnclockedFrameBacklog backlog;
+        assert(backlog.FramesToDrop(0) == 0);
+        assert(backlog.FramesToDrop(1) == 0);
+        assert(backlog.FramesToDrop(2) == 0);
+        assert(backlog.FramesToDrop(3) == 1);
+        assert(backlog.FramesToDrop(4) == 2);
+    }
+    // Frames that arrive around the display refresh come as none, then two. The
+    // waiting frame fills the gap: one repeat at the start, then no repeat, no drop.
+    {
+        UnclockedFrameBacklog backlog;
+        std::size_t waiting = 0;
+        int repeats = 0;
+        for (int draw = 0; draw < 600; ++draw)
+        {
+            waiting += draw % 2 == 0 ? 0 : 2;
+            assert(backlog.FramesToDrop(waiting) == 0);
+            if (waiting == 0)
+                ++repeats;
+            else
+                --waiting;
+        }
+        assert(repeats == 1);
+    }
+    // A frame that waits for two seconds only adds latency: drop one, then keep
+    // the latency low without another drop.
+    {
+        UnclockedFrameBacklog backlog;
+        std::size_t waiting = 1;
+        std::size_t dropped = 0;
+        for (int draw = 1; draw <= 600; ++draw)
+        {
+            ++waiting;
+            const std::size_t drop = backlog.FramesToDrop(waiting);
+            assert(drop == (draw == 120 ? 1u : 0u));
+            dropped += drop;
+            waiting -= drop + 1;
+        }
+        assert(dropped == 1 && waiting == 0);
+    }
+
     // RTP wraparound must retain signed timestamp ordering.
     assert(RtpDelta(0x00000100u, 0xfffffff0u) > 0);
     assert(RtpDelta(0xfffffff0u, 0x00000100u) < 0);

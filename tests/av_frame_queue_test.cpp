@@ -26,10 +26,12 @@ int main()
     push(queue, 90000);
     push(queue, 91500);
     push(queue, 93000);
+    assert(queue.pop(reused, generation)->pts == 91500);
+    assert(!reused && generation == 2 && queue.size() == 1);
+    assert(queue.getFramesDropStat() == 1);
+    assert(queue.getOverflowDropStat() == 0);
     assert(queue.pop(reused, generation)->pts == 93000);
     assert(!reused && generation == 3 && queue.size() == 0);
-    assert(queue.getFramesDropStat() == 2);
-    assert(queue.getOverflowDropStat() == 0);
     assert(queue.pop(reused, generation)->pts == 93000);
     assert(reused && generation == 3);
 
@@ -57,8 +59,8 @@ int main()
         push(queue, AV_NOPTS_VALUE);
     assert(queue.size() == 3 && queue.getOverflowDropStat() == 7);
     assert(queue.pop(reused, generation));
-    assert(!reused && generation == 10 && queue.size() == 0);
-    assert(queue.getFramesDropStat() == 9);
+    assert(!reused && generation == 9 && queue.size() == 1);
+    assert(queue.getFramesDropStat() == 8);
     queue.cleanup();
     assert(queue.pop(reused, generation) == nullptr);
     assert(reused && generation == 0);
