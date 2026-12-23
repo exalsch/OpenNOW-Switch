@@ -50,6 +50,19 @@ lower count but not the shorter maximum. One freeze of 1.47 s remained at the
 start of the stream: the server sent no keyframe after the first request and no
 further damage caused a second one before the stall timeout.
 
+A request was pending only until it was sent, so nothing repeated a request that
+got no answer. The poll loop now asks again when the answer is overdue: after two
+round trips plus 100 ms, but not before 250 ms. In both recordings 90% of the
+answers came within 50 ms at a round trip of about 20 ms. A fixed 250 ms is not
+enough for a distant server: in the host simulation the repetition overtook the
+answer at a round trip of 200 ms or more and the frozen time grew. With the
+measured round trip the result without ignored requests is the same as before at
+25 to 300 ms. `decode_recovery_state_test.cpp` runs the recorded case, where the
+first round trip samples are too high (137 ms): one ignored request now costs
+about 0.45 s instead of 1.5 s, and about 0.3 s later in a session. This was not
+measured on a Switch yet. The log shows such a repetition as
+`KEYFRAME request reason=keyframe_unanswered`.
+
 In the same session the server did not answer any NACK: 1,363 packet requests
 led to no late and no recovered packet. A longer reorder hold time than 30 ms
 would therefore only delay the recovery on such a server.

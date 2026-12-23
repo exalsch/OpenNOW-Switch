@@ -338,12 +338,18 @@ void WebRtcSession::poll() {
         current_state_ = std::string("Peer ") + peer_connection_state_to_string(state);
         if (state == PEER_CONNECTION_COMPLETED) {
             bool keyframe_needed = false;
+            bool waiting_for_keyframe = false;
             {
                 std::lock_guard<std::mutex> queue_lock(decoder_queue_mutex_);
                 keyframe_needed = decoder_recovery_.take_keyframe_request();
+                waiting_for_keyframe = decoder_recovery_.waiting_for_idr();
             }
             if (keyframe_needed)
                 request_keyframe("decoder_resync");
+            else if (waiting_for_keyframe &&
+                     keyframe_request_limiter_.AnswerOverdue(
+                         std::chrono::steady_clock::now(), peer_connection_get_rtt_ms(pc_)))
+                request_keyframe("keyframe_unanswered");
             maybe_open_datachannel();
             maybe_activate_input();
             maybe_send_startup_control_messages();
