@@ -35,13 +35,26 @@ class KeyframeRequestLimiter
         return true;
     }
 
+    // True when a keyframe should have arrived after the last request. A request
+    // can stay without an answer, and then no damaged packet reports that. A
+    // repetition must not overtake a slow answer: the second keyframe would use
+    // up the burst that the next loss needs.
+    bool AnswerOverdue(TimePoint now, int rtt_ms) const
+    {
+        const Duration rtt = rtt_ms < 0 ? kUnknownRtt : std::chrono::milliseconds(rtt_ms);
+        return requested_ &&
+            now - last_request_ >= std::max(kMinimumGap, 2 * rtt + kAnswerMargin);
+    }
+
   private:
     using Duration = std::chrono::steady_clock::duration;
 
     // Longer than a round trip plus the encoder delay of an intact answer.
-    static constexpr Duration kMinimumGap = std::chrono::milliseconds(250);
-    static constexpr Duration kRefill     = std::chrono::milliseconds(1500);
-    static constexpr int kBurst           = 3;
+    static constexpr Duration kMinimumGap   = std::chrono::milliseconds(250);
+    static constexpr Duration kRefill       = std::chrono::milliseconds(1500);
+    static constexpr Duration kUnknownRtt   = std::chrono::milliseconds(200);
+    static constexpr Duration kAnswerMargin = std::chrono::milliseconds(100);
+    static constexpr int kBurst             = 3;
 
     bool requested_ = false;
     Duration credit_ {};

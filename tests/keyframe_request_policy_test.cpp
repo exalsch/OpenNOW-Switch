@@ -55,5 +55,24 @@ int main()
         assert(limiter.TryAcquire(later + 500ms));
         assert(!limiter.TryAcquire(later + 750ms));
     }
+
+    // Silence after a request is only a lost answer when the answer had enough
+    // time to arrive. A repetition on a slow link would otherwise overtake it.
+    {
+        KeyframeRequestLimiter limiter;
+        assert(!limiter.AnswerOverdue(start, 20));
+        assert(limiter.TryAcquire(start));
+        assert(!limiter.AnswerOverdue(start + 249ms, 20));
+        assert(limiter.AnswerOverdue(start + 250ms, 20));
+        assert(!limiter.AnswerOverdue(start + 699ms, 300));
+        assert(limiter.AnswerOverdue(start + 700ms, 300));
+        // Unknown round trip time
+        assert(!limiter.AnswerOverdue(start + 499ms, -1));
+        assert(limiter.AnswerOverdue(start + 500ms, -1));
+
+        assert(limiter.TryAcquire(start + 250ms));
+        assert(!limiter.AnswerOverdue(start + 499ms, 20));
+        assert(limiter.AnswerOverdue(start + 500ms, 20));
+    }
     return 0;
 }

@@ -1,9 +1,79 @@
 #include "webrtc/decode_recovery_state.hpp"
+#include "webrtc/keyframe_request_policy.hpp"
 
 #include <cassert>
+#include <chrono>
+
+namespace
+{
+
+using namespace std::chrono_literals;
+
+struct Recovery
+{
+    std::chrono::milliseconds frozen {};
+    int requests = 0;
+};
+
+// Runs the poll loop at 60 Hz after one lost packet. The server ignores the
+// first requests and answers a later one. No other packet is lost, so no damage
+// report asks for a keyframe again.
+Recovery recover_after_ignored_requests(int ignored, int measured_rtt_ms,
+                                        std::chrono::milliseconds answer_time)
+{
+    opennow::webrtc::DecodeRecoveryState state;
+    opennow::webrtc::KeyframeRequestLimiter limiter;
+    const std::chrono::steady_clock::time_point damage {10s};
+    std::chrono::milliseconds answer_at = 0ms;
+    Recovery result;
+
+    assert(limiter.TryAcquire(damage - 900ms)); // request at the stream start
+    assert(state.admit(true));
+    assert(state.report_damage());
+    for (; result.frozen < 10s; result.frozen += 16ms) {
+        if (state.admit(answer_at != 0ms && result.frozen >= answer_at))
+            break;
+        const auto now = damage + result.frozen;
+        if (!state.take_keyframe_request() && !limiter.AnswerOverdue(now, measured_rtt_ms))
+            continue;
+        if (!limiter.TryAcquire(now)) {
+            state.defer_keyframe_request();
+            continue;
+        }
+        if (++result.requests > ignored && answer_at == 0ms)
+            answer_at = result.frozen + answer_time;
+    }
+    return result;
+}
+
+void test_unanswered_request_is_repeated()
+{
+    const auto answered = recover_after_ignored_requests(0, 20, 48ms);
+    assert(answered.requests == 1 && answered.frozen <= 64ms);
+
+    const auto ignored = recover_after_ignored_requests(1, 20, 48ms);
+    assert(ignored.requests == 2 && ignored.frozen <= 330ms);
+
+    // Recorded stream start: the first round trip samples are far too high.
+    const auto recorded = recover_after_ignored_requests(1, 137, 48ms);
+    assert(recorded.requests == 2 && recorded.frozen <= 450ms);
+
+    // The request at the stream start used a part of the burst, so the limiter
+    // holds the third request until 600 ms.
+    const auto ignored_twice = recover_after_ignored_requests(2, 20, 48ms);
+    assert(ignored_twice.requests == 3 && ignored_twice.frozen <= 700ms);
+
+    // A slow answer is not a missing answer.
+    const auto slow = recover_after_ignored_requests(0, 300, 350ms);
+    assert(slow.requests == 1);
+}
+
+}
 
 int main()
 {
+    test_unanswered_request_is_repeated();
+
     using State = opennow::webrtc::DecodeRecoveryState;
     using Completion = State::Completion;
 
