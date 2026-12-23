@@ -41,7 +41,14 @@ request per 1.5 s. In a host simulation with the real RTP decoder and loss that
 is fitted to the recording, freezes of more than 1 s fell from about one per
 minute to one in 30 minutes, with about the same number of requests.
 `keyframe_request_policy_test.cpp` and `decode_recovery_state_test.cpp` check the
-rules. The effect on Switch hardware is not measured yet.
+rules.
+
+A second session on a Switch with these changes had 330 s of moving picture and
+0.09% packet loss. It showed 28 freezes, the longest 333 ms, compared with 54
+freezes of up to 1.55 s in 349 s before. The lower loss explains a part of the
+lower count but not the shorter maximum. One freeze of 1.47 s remained at the
+start of the stream: the server sent no keyframe after the first request and no
+further damage caused a second one before the stall timeout.
 
 In the same session the server did not answer any NACK: 1,363 packet requests
 led to no late and no recovered packet. A longer reorder hold time than 30 ms
@@ -98,7 +105,9 @@ no new frame. If no refresh needs it for two seconds, it is dropped to remove th
 added latency. In a host simulation that reproduces the recorded drop rate, drops
 fell from 180 to 240 per minute to fewer than 5, while a frame waits 4 to 7 ms
 longer on average. `video_frame_timing_test.cpp` and `av_frame_queue_test.cpp`
-check the rule. The effect on Switch hardware is not measured yet.
+check the rule. In the second recorded session, which also had no media clock, the
+queue dropped 6 frames per minute during moving picture instead of 233. The
+latency was not measured on Switch hardware.
 
 ## Signaling and bounded startup
 
