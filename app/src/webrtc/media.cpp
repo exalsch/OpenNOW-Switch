@@ -272,31 +272,29 @@ void WebRtcSession::maybe_recover_rtp_damage() {
     // an IDR; only the software decoder is flushed because Deko3D can still own
     // references to NVDEC output surfaces.
     std::lock_guard<std::mutex> queue_lock(decoder_queue_mutex_);
-    if (!decoder_recovery_.waiting_for_idr()) {
+    if (decoder_recovery_.report_damage()) {
         decoder_queue_drops_ += static_cast<int>(decoder_queue_.size());
         clear_decoder_queue_locked();
-        decoder_recovery_.require_resync();
     }
     // Do not flush healthy queued frames or request an IDR for every damaged
     // access unit. Large IDRs amplify packet bursts and previously created a
-    // self-sustaining PLI/loss loop. maybe_recover_decode_stall() remains the
-    // authoritative recovery path when output actually stops.
+    // self-sustaining PLI/loss loop, so KeyframeRequestLimiter bounds the rate.
+    // maybe_recover_decode_stall() remains the authoritative recovery path when
+    // output actually stops.
 }
 
 
 void WebRtcSession::request_keyframe(const char* reason) {
     const auto now = std::chrono::steady_clock::now();
-    constexpr auto kMinimumPliInterval = std::chrono::milliseconds(1500);
-    if (last_keyframe_request_at_.time_since_epoch().count() != 0 &&
-        now - last_keyframe_request_at_ < kMinimumPliInterval) {
-        // Keep one coalesced request pending. poll() will retry it after the
-        // cooldown instead of flooding the server with expensive IDR frames.
+    if (!keyframe_request_limiter_.TryAcquire(now)) {
+        // Keep one coalesced request pending. poll() retries it until the
+        // limiter permits it instead of flooding the server with expensive IDR
+        // frames. An intact IDR in the meantime cancels it.
         std::lock_guard<std::mutex> queue_lock(decoder_queue_mutex_);
         decoder_recovery_.defer_keyframe_request();
         return;
     }
 
-    last_keyframe_request_at_ = now;
     keyframe_request_attempts_++;
     const int pli_result = pc_ ? peer_connection_request_video_keyframe(pc_) : -1;
     AppendStreamLog("KEYFRAME request reason=" + std::string(reason ? reason : "switch_stream") +

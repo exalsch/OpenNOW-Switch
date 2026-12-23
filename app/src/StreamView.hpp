@@ -1,6 +1,7 @@
 #pragma once
 #include <borealis.hpp>
 #include "controller_assignment_policy.hpp"
+#include "controller_chord_policy.hpp"
 #include "gfn_client.hpp"
 #include "controller_delivery_policy.hpp"
 #include "keyboard_input_policy.hpp"
@@ -78,6 +79,8 @@ private:
     void DrawStreamEndNotice(NVGcontext* vg, float x, float y, float width,
                              std::chrono::steady_clock::time_point now);
     void PollControllerStates(std::chrono::steady_clock::time_point now);
+    opennow::input::ControllerChords UpdateControllerChords(
+        std::chrono::steady_clock::time_point now);
     void ObserveControllerSystemButtons(std::chrono::steady_clock::time_point now);
     void SendControllerInputs(std::chrono::steady_clock::time_point now);
     uint16_t SendPendingControllerDisconnects();
@@ -151,7 +154,7 @@ private:
     std::int64_t stream_overlay_elapsed_seconds_ = -1;
     bool stream_overlay_b_was_down_ = false;
     bool overlay_chord_latched_ = false;
-    opennow::input::OverlayChordState overlay_chord_state_;
+    opennow::input::ControllerChordDetector controller_chords_;
     std::string stream_codec_ = "H264";
     std::string stream_region_ = "Auto";
     std::string controller_layout_ = "Xbox";

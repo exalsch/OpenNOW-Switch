@@ -30,6 +30,30 @@ peer-then-decoder-queue lock order. Decoder submission occurs outside both
 locks. Queue capacity, stale-work rejection, keyframe cooldown, and the
 software-only decoder reset remain bounded.
 
+A recorded six-minute gameplay session on a Switch (720p60, 12 Mbps, 0.15%
+packet loss) showed six freezes of 1.05 to 1.48 s. A keyframe request was
+possible only every 1.5 s, so a second loss shortly after a request froze the
+picture for the rest of that time. If the requested keyframe itself was damaged,
+nothing asked again before the 1.5 s stall timeout. Damage while the decoder
+waits for a keyframe now asks again, and `KeyframeRequestLimiter` permits a burst
+of three requests that are at least 250 ms apart. The sustained rate stays at one
+request per 1.5 s. In a host simulation with the real RTP decoder and loss that
+is fitted to the recording, freezes of more than 1 s fell from about one per
+minute to one in 30 minutes, with about the same number of requests.
+`keyframe_request_policy_test.cpp` and `decode_recovery_state_test.cpp` check the
+rules.
+
+A second session on a Switch with these changes had 330 s of moving picture and
+0.09% packet loss. It showed 28 freezes, the longest 333 ms, compared with 54
+freezes of up to 1.55 s in 349 s before. The lower loss explains a part of the
+lower count but not the shorter maximum. One freeze of 1.47 s remained at the
+start of the stream: the server sent no keyframe after the first request and no
+further damage caused a second one before the stall timeout.
+
+In the same session the server did not answer any NACK: 1,363 packet requests
+led to no late and no recovered packet. A longer reorder hold time than 30 ms
+would therefore only delay the recovery on such a server.
+
 The renderer previously retired mappings according to decoded-frame
 generations, which can jump when frames are dropped. It now checks GPU
 completion fences before reusing mappings, uploads, or mutable command
@@ -69,8 +93,21 @@ further 4 ms early. In a host simulation with the real pipeline and frame queue
 (60 fps, 2 ms network jitter, 40 ms audio buffer, eight display phases) six
 phases repeated frames before the change and none after it. The `clock` scenario
 of `audio_pipeline_test.cpp` and `video_frame_timing_test.cpp` check both rules.
-Clock behavior on Switch hardware is not measured. An `audio_buffer_ms` of 60 or
-more can still exceed the three-frame video queue and stall the picture.
+An `audio_buffer_ms` of 60 or more can still exceed the three-frame video queue
+and stall the picture.
+
+This clock needs RTCP sender reports for audio and video. In the recorded session
+the server sent them only for video, so no media clock existed and the rules
+above had no effect. The queue then presented the newest frame and dropped the
+older one each time two frames were ready, which cost about 230 frames per
+minute. Without a clock, one frame may now wait to fill the next refresh that has
+no new frame. If no refresh needs it for two seconds, it is dropped to remove the
+added latency. In a host simulation that reproduces the recorded drop rate, drops
+fell from 180 to 240 per minute to fewer than 5, while a frame waits 4 to 7 ms
+longer on average. `video_frame_timing_test.cpp` and `av_frame_queue_test.cpp`
+check the rule. In the second recorded session, which also had no media clock, the
+queue dropped 6 frames per minute during moving picture instead of 233. The
+latency was not measured on Switch hardware.
 
 ## Signaling and bounded startup
 

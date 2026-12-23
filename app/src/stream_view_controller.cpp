@@ -205,6 +205,26 @@ uint16_t StreamView::SendPendingControllerDisconnects()
     return opennow::input::ControllerReportBitmap(controller_connected_, controller_delivery_);
 }
 
+opennow::input::ControllerChords StreamView::UpdateControllerChords(
+    std::chrono::steady_clock::time_point now)
+{
+    std::array<opennow::input::ControllerChordButtons, opennow::input::kRemoteControllerCount>
+        buttons {};
+    for (std::size_t controller = 0; controller < buttons.size(); ++controller)
+    {
+        if (!controller_connected_[controller])
+            continue;
+        const auto& state = controller_states_[controller];
+        buttons[controller] = {
+            state.buttons[brls::BUTTON_BACK], state.buttons[brls::BUTTON_START],
+            state.buttons[brls::BUTTON_Y],
+            state.buttons[brls::BUTTON_LT], state.buttons[brls::BUTTON_RT]};
+    }
+    return controller_chords_.Update(
+        buttons, std::chrono::duration_cast<std::chrono::milliseconds>(
+            now.time_since_epoch()).count());
+}
+
 void StreamView::ObserveControllerSystemButtons(std::chrono::steady_clock::time_point now)
 {
     for (std::size_t controller = 0; controller < controller_states_.size(); ++controller)

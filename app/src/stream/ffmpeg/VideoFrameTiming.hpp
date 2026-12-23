@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace opennow::video {
@@ -43,5 +44,42 @@ inline FrameDecision DecideFrame(uint32_t front_timestamp,
 
     return FrameDecision::Present;
 }
+
+// Frame selection while no media clock exists, for example because the server
+// sends no RTCP sender reports for audio. Network and decoder jitter move frames
+// across the display refresh: one refresh gets no frame and the next one gets
+// two. Dropping the older one then shows a repeat and a skip each time. One
+// frame may wait instead, so that it fills the next gap.
+class UnclockedFrameBacklog
+{
+public:
+    // Call once per display refresh with the number of queued frames. Returns
+    // how many of the oldest frames to drop before the next one is presented.
+    std::size_t FramesToDrop(std::size_t waiting)
+    {
+        if (waiting <= 1) {
+            surplus_refreshes_ = 0;
+            return 0;
+        }
+
+        std::size_t drop = waiting - kMaximumFramesPerRefresh;
+        if (++surplus_refreshes_ >= kMaximumSurplusRefreshes) {
+            // No refresh needed the waiting frame, so it only adds latency.
+            surplus_refreshes_ = 0;
+            ++drop;
+        }
+        return drop;
+    }
+
+    void Reset() { surplus_refreshes_ = 0; }
+
+private:
+    // The frame to present and one that waits.
+    static constexpr std::size_t kMaximumFramesPerRefresh = 2;
+    // Two seconds at 60 Hz.
+    static constexpr int kMaximumSurplusRefreshes = 120;
+
+    int surplus_refreshes_ = 0;
+};
 
 } // namespace opennow::video

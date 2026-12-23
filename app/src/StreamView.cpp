@@ -221,14 +221,10 @@ void StreamView::draw(NVGcontext* vg, float x, float y, float width, float heigh
 
         const bool minus_down = state.buttons[brls::BUTTON_BACK];
         const bool plus_down_for_overlay = state.buttons[brls::BUTTON_START];
-        const auto chord_now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-            input_now.time_since_epoch()).count();
-        const auto overlay_decision = opennow::input::EvaluateOverlayChord(
-            minus_down, plus_down_for_overlay, overlay_chord_state_, chord_now_ms);
-        overlay_chord_state_ = overlay_decision.next_state;
+        const auto chords = UpdateControllerChords(input_now);
         if (!minus_down && !plus_down_for_overlay)
             overlay_chord_latched_ = false;
-        if (input_focused_ && overlay_decision.toggle_overlay && !overlay_chord_latched_ &&
+        if (input_focused_ && chords.toggle_overlay && !overlay_chord_latched_ &&
             !keyboard_visible_ && !nte_owned_input &&
             stream_end_reason_ == opennow::StreamEndReason::None)
         {
@@ -251,7 +247,7 @@ void StreamView::draw(NVGcontext* vg, float x, float y, float width, float heigh
             stream_overlay_b_was_down_ = false;
         }
 
-        const bool keyboard_combo = minus_down && state.buttons[brls::BUTTON_Y];
+        const bool keyboard_combo = chords.open_keyboard;
         bool keyboard_owned_input = !input_focused_ || keyboard_visible_ || stream_overlay_visible_ ||
             nte_owned_input || stream_end_reason_ != opennow::StreamEndReason::None;
         if (input_focused_ && keyboard_combo && !keyboard_combo_was_down_ && !nte_owned_input &&
@@ -299,7 +295,7 @@ void StreamView::draw(NVGcontext* vg, float x, float y, float width, float heigh
         if (!keyboard_owned_input && !overlay_chord_latched_)
             ObserveControllerSystemButtons(input_now);
         keyboard_owned_input = keyboard_owned_input ||
-            overlay_decision.preempt_input || overlay_chord_latched_;
+            chords.preempt_input || overlay_chord_latched_;
 
         if (!keyboard_owned_input) {
         
@@ -307,9 +303,7 @@ void StreamView::draw(NVGcontext* vg, float x, float y, float width, float heigh
 
         // Preserve the requested Minus -> View mapping. Exit the stream with
         // a deliberate ZL + ZR + Minus combination instead of stealing B.
-        const bool exit_combo = state.buttons[brls::BUTTON_LT] &&
-                               state.buttons[brls::BUTTON_RT] &&
-                               state.buttons[brls::BUTTON_BACK];
+        const bool exit_combo = chords.exit_stream;
         if (exit_combo && !exit_combo_was_down_) {
             exit_combo_was_down_ = true;
             ExitStream();

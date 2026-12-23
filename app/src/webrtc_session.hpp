@@ -4,6 +4,7 @@
 #include "stream_end_policy.hpp"
 #include "signaling_client.hpp"
 #include "webrtc/decode_recovery_state.hpp"
+#include "webrtc/keyframe_request_policy.hpp"
 #include "webrtc/peer_runtime.hpp"
 #include "webrtc/sender_report_cache.hpp"
 #include <string>
@@ -246,7 +247,7 @@ private:
     std::atomic<uint64_t> last_video_packet_at_us_ {0};
     std::chrono::steady_clock::time_point last_decode_stall_request_at_ {};
     std::chrono::steady_clock::time_point last_rtp_damage_request_at_ {};
-    std::chrono::steady_clock::time_point last_keyframe_request_at_ {};
+    opennow::webrtc::KeyframeRequestLimiter keyframe_request_limiter_;
     std::chrono::steady_clock::time_point last_datachannel_open_attempt_ {};
     std::chrono::steady_clock::time_point last_input_heartbeat_sent_ {};
     std::chrono::steady_clock::time_point input_activation_due_ {};
