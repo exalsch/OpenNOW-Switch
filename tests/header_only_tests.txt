@@ -8,6 +8,7 @@ streaming audio_latency_policy
 streaming audio_playback_timeline
 streaming audio_rtp_utils
 streaming controller_assignment_policy
+streaming controller_chord_policy
 streaming controller_delivery_policy
 streaming controller_input_capture
 streaming controller_layout
