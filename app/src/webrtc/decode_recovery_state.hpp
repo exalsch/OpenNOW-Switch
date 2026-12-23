@@ -27,6 +27,19 @@ public:
         keyframe_pending_ = true;
     }
 
+    // Returns true when a new resync starts and the queued units are stale.
+    bool report_damage()
+    {
+        if (waiting_for_idr_) {
+            // The damaged unit can be the requested keyframe. Without a second
+            // request the picture stays frozen until the stall timeout.
+            keyframe_pending_ = true;
+            return false;
+        }
+        require_resync();
+        return true;
+    }
+
     std::optional<Generation> admit(bool idr)
     {
         if (waiting_for_idr_) {

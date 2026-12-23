@@ -62,4 +62,22 @@ int main()
     assert(state.complete(*retry, false) == Completion::Failed);
     assert(!state.admit(false));
     assert(state.take_keyframe_request());
+
+    // Damage in a running stream starts a resync. Damage while the stream waits
+    // for a keyframe can be the keyframe itself: ask again, keep the generation.
+    State damaged;
+    const auto running = damaged.admit(false);
+    assert(running && damaged.report_damage());
+    assert(damaged.waiting_for_idr() && !damaged.is_current(*running));
+    assert(damaged.take_keyframe_request());
+    assert(damaged.take_decoder_reset());
+    assert(!damaged.report_damage());
+    assert(damaged.waiting_for_idr());
+    assert(damaged.take_keyframe_request());
+    assert(!damaged.take_decoder_reset());
+
+    // An intact keyframe after the damage makes the second request unnecessary.
+    assert(!damaged.report_damage());
+    assert(damaged.admit(true));
+    assert(!damaged.take_keyframe_request());
 }

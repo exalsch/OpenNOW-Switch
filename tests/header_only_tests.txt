@@ -15,6 +15,7 @@ streaming controller_layout
 streaming decode_queue_policy
 streaming decode_recovery_state
 streaming gpu_configuration_queue
+streaming keyframe_request_policy
 streaming keyboard_input_policy
 streaming keyboard_shortcut_controls
 streaming keyboard_touch_controls
